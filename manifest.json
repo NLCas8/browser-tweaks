@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Browser Tweaks",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A personal collection of small tweaks for websites. Each tweak can be turned on or off in the options.",
   "permissions": ["storage"],
   "options_page": "src/options/options.html",
@@ -17,6 +17,8 @@
       "js": [
         "src/core.js",
         "src/features/github-rich-diff.js",
+        "src/features/github-collapse-unchanged.js",
+        "src/features/github-rich-diff-contrast.js",
         "src/main.js"
       ],
       "run_at": "document_idle"

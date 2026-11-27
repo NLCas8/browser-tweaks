@@ -30,20 +30,38 @@ var Tweaks = (() => {
 
   // Calls fn now and whenever the page changes. Sites like GitHub swap
   // content without a full page reload, so features must keep watching.
+  //
+  // Changes are batched so fn runs at most once per frame, which keeps
+  // scrolling smooth on big pages. requestAnimationFrame runs before the next
+  // paint, so there is no flash of the old content. Chrome pauses it in
+  // background tabs, so a short timer runs fn there instead; whichever fires
+  // first wins. fn must only change the page when it finds something new, or
+  // it would keep triggering itself.
   function onDomChange(fn) {
     let queued = false;
+    const flush = () => {
+      if (!queued) return;
+      queued = false;
+      fn();
+    };
     const observer = new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        fn();
-      });
+      requestAnimationFrame(flush);
+      setTimeout(flush, 100);
     });
     observer.observe(document.body, { childList: true, subtree: true });
     fn();
     return observer;
   }
 
-  return { register, features, loadEnabled, onDomChange };
+  // Adds a stylesheet to the page. Features use this for their CSS.
+  function addStyle(css) {
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    return style;
+  }
+
+  return { register, features, loadEnabled, onDomChange, addStyle };
 })();
