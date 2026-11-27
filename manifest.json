@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Tweaks",
+  "version": "0.1.0",
+  "description": "A personal collection of small tweaks for websites. Each tweak can be turned on or off in the options.",
+  "permissions": ["storage"],
+  "options_page": "src/options/options.html",
+  "action": {
+    "default_title": "Browser Tweaks options"
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": [
+        "src/core.js",
+        "src/features/github-rich-diff.js",
+        "src/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

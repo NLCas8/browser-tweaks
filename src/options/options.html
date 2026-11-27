@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Browser Tweaks</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Browser Tweaks</h1>
+      <p class="hint">Turn tweaks on or off. Reload the page you are on to apply a change.</p>
+      <ul id="features"></ul>
+      <p id="status" role="status"></p>
+    </main>
+
+    <!-- Load the core and every feature so this page can list them. -->
+    <script src="../core.js"></script>
+    <script src="../features/github-rich-diff.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>
