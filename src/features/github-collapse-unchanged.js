@@ -66,16 +66,23 @@ Tweaks.register({
       bar.type = "button";
       bar.className = BAR;
       bar.textContent = `Show ${count} unchanged ${count === 1 ? "block" : "blocks"}`;
-      bar.addEventListener("click", () => {
+      const expand = () => {
         wrapper.hidden = false;
+        wrapper.style.removeProperty("display");
         bar.remove();
-      });
+      };
+      bar.addEventListener("click", expand);
       // Fired when find in page or a link opens the wrapper by itself.
-      wrapper.addEventListener("beforematch", () => bar.remove(), {
-        once: true,
-      });
+      wrapper.addEventListener("beforematch", expand, { once: true });
 
       wrapper.setAttribute("hidden", "until-found");
+      // GitHub's base CSS sets display: none !important on every [hidden]
+      // element, inside a cascade layer, so no stylesheet rule can override
+      // it. That would stop find in page from searching inside. An inline
+      // style does win, and Chrome's own until-found style
+      // (content-visibility: hidden) then hides the content but keeps it
+      // searchable.
+      wrapper.style.setProperty("display", "block", "important");
       wrapper.before(bar);
     }
 
