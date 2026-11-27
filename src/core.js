@@ -30,16 +30,13 @@ var Tweaks = (() => {
 
   // Calls fn now and whenever the page changes. Sites like GitHub swap
   // content without a full page reload, so features must keep watching.
+  //
+  // The observer already groups many changes into one callback, so fn runs
+  // directly. This also works in background tabs, where timers such as
+  // requestAnimationFrame are paused. fn must only change the page when it
+  // finds something new, or it would keep triggering itself.
   function onDomChange(fn) {
-    let queued = false;
-    const observer = new MutationObserver(() => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        fn();
-      });
-    });
+    const observer = new MutationObserver(() => fn());
     observer.observe(document.body, { childList: true, subtree: true });
     fn();
     return observer;
