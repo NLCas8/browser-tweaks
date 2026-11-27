@@ -1,0 +1,86 @@
+// GitHub: collapse unchanged parts of rich diffs.
+//
+// The rich diff renders the whole document. GitHub's markup already groups
+// each run of unchanged blocks into a wrapper:
+//
+//   <div class="prose-diff">
+//     <article class="markdown-body">
+//       <div class="expandable unchanged js-expandable">...</div>  <- unchanged run
+//       <h2 class="vicinity">...</h2>                               <- context
+//       <div class="changed">...</div>                              <- the change
+//
+// Blocks right next to a change are marked "vicinity" and stay outside the
+// wrappers, so they act as context. This feature hides each wrapper and puts
+// a "Show N unchanged blocks" bar in its place. Clicking the bar expands it.
+//
+// If GitHub changes its HTML and this stops working, inspect a rich diff and
+// update WRAPPER below.
+
+Tweaks.register({
+  id: "github-collapse-unchanged",
+  name: "GitHub: collapse unchanged parts of rich diffs",
+  description:
+    "Hides unchanged sections in rich diffs and keeps the blocks around each change, with a bar to show the hidden part.",
+  matches: (url) => url.hostname === "github.com",
+  defaultOn: true,
+  run() {
+    const WRAPPER = ".prose-diff .expandable.unchanged";
+    const HIDDEN = "tweaks-unchanged-hidden";
+    const BAR = "tweaks-unchanged-bar";
+
+    const style = document.createElement("style");
+    style.textContent = `
+      .${HIDDEN} { display: none !important; }
+      .${BAR} {
+        display: block;
+        width: 100%;
+        margin: 8px 0;
+        padding: 6px 12px;
+        border: 1px dashed var(--borderColor-default, #d0d7de);
+        border-radius: 6px;
+        background: var(--bgColor-muted, #f6f8fa);
+        color: var(--fgColor-accent, #0969da);
+        font: inherit;
+        font-size: 12px;
+        text-align: center;
+        cursor: pointer;
+      }
+      .${BAR}:hover { text-decoration: underline; }
+    `;
+    document.head.append(style);
+
+    // Number of blocks the reader would see, ignoring hidden ones such as
+    // the heading permalink anchors GitHub puts in these wrappers.
+    function visibleBlockCount(wrapper) {
+      return [...wrapper.children].filter(
+        (el) => getComputedStyle(el).display !== "none"
+      ).length;
+    }
+
+    function collapse(wrapper) {
+      wrapper.dataset.tweaksCollapse = "1";
+      const count = visibleBlockCount(wrapper);
+      if (count === 0) return;
+
+      const bar = document.createElement("button");
+      bar.type = "button";
+      bar.className = BAR;
+      bar.textContent = `Show ${count} unchanged ${count === 1 ? "block" : "blocks"}`;
+      bar.addEventListener("click", () => {
+        wrapper.classList.remove(HIDDEN);
+        bar.remove();
+      });
+
+      wrapper.classList.add(HIDDEN);
+      wrapper.before(bar);
+    }
+
+    Tweaks.onDomChange(() => {
+      for (const wrapper of document.querySelectorAll(
+        `${WRAPPER}:not([data-tweaks-collapse])`
+      )) {
+        collapse(wrapper);
+      }
+    });
+  },
+});

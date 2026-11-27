@@ -17,6 +17,7 @@
       "js": [
         "src/core.js",
         "src/features/github-rich-diff.js",
+        "src/features/github-collapse-unchanged.js",
         "src/main.js"
       ],
       "run_at": "document_idle"
