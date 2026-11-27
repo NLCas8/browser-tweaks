@@ -67,9 +67,16 @@ Tweaks.register({
       bar.className = BAR;
       bar.textContent = `Show ${count} unchanged ${count === 1 ? "block" : "blocks"}`;
       const expand = () => {
+        // Removing a focused bar would send keyboard focus back to the top
+        // of the page, so move it to the opened section instead.
+        const hadFocus = document.activeElement === bar;
         wrapper.hidden = false;
         wrapper.style.removeProperty("display");
         bar.remove();
+        if (hadFocus) {
+          wrapper.tabIndex = -1;
+          wrapper.focus({ preventScroll: true });
+        }
       };
       bar.addEventListener("click", expand);
       // Fired when find in page or a link opens the wrapper by itself.
