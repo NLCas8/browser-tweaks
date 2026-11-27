@@ -13,6 +13,10 @@
 // wrappers, so they act as context. This feature hides each wrapper and puts
 // a "Show N unchanged blocks" bar in its place. Clicking the bar expands it.
 //
+// Wrappers are hidden with hidden="until-found", so find in page (Cmd+F) and
+// links to a heading inside them still work: Chrome opens the wrapper by
+// itself and fires "beforematch", and then the bar is removed.
+//
 // If GitHub changes its HTML and this stops working, inspect a rich diff and
 // update WRAPPER below.
 
@@ -25,12 +29,9 @@ Tweaks.register({
   defaultOn: true,
   run() {
     const WRAPPER = ".prose-diff .expandable.unchanged";
-    const HIDDEN = "tweaks-unchanged-hidden";
     const BAR = "tweaks-unchanged-bar";
 
-    const style = document.createElement("style");
-    style.textContent = `
-      .${HIDDEN} { display: none !important; }
+    Tweaks.addStyle(`
       .${BAR} {
         display: block;
         width: 100%;
@@ -46,8 +47,7 @@ Tweaks.register({
         cursor: pointer;
       }
       .${BAR}:hover { text-decoration: underline; }
-    `;
-    document.head.append(style);
+    `);
 
     // Number of blocks the reader would see, ignoring hidden ones such as
     // the heading permalink anchors GitHub puts in these wrappers.
@@ -67,11 +67,15 @@ Tweaks.register({
       bar.className = BAR;
       bar.textContent = `Show ${count} unchanged ${count === 1 ? "block" : "blocks"}`;
       bar.addEventListener("click", () => {
-        wrapper.classList.remove(HIDDEN);
+        wrapper.hidden = false;
         bar.remove();
       });
+      // Fired when find in page or a link opens the wrapper by itself.
+      wrapper.addEventListener("beforematch", () => bar.remove(), {
+        once: true,
+      });
 
-      wrapper.classList.add(HIDDEN);
+      wrapper.setAttribute("hidden", "until-found");
       wrapper.before(bar);
     }
 
