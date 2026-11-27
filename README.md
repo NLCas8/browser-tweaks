@@ -10,6 +10,7 @@ icon).
 |---|---|
 | GitHub: rich diff by default | Shows the rendered diff for Markdown and other prose files in pull requests and commits, instead of the source diff. |
 | GitHub: collapse unchanged parts of rich diffs | Hides unchanged sections in rich diffs, keeps the blocks around each change as context, and adds a bar to show the hidden part. |
+| GitHub: stronger colors in rich diffs | Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme. |
 
 ## Install (unpacked)
 
