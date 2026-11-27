@@ -55,9 +55,14 @@ Tweaks.register({
     // A stable key for the file a button belongs to. Both views wrap each
     // file in an element with id="diff-<hash>". The page path is included so
     // the same file in another PR or commit gets its own key.
+    // Other elements also have ids starting with "diff-" (such as the file
+    // tree), so only accept "diff-" followed by a long hash.
     function fileKey(btn) {
-      const file = btn.closest('[id^="diff-"]');
-      return file ? `${location.pathname}#${file.id}` : null;
+      let el = btn.closest('[id^="diff-"]');
+      while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
+        el = el.parentElement?.closest('[id^="diff-"]');
+      }
+      return el ? `${location.pathname}#${el.id}` : null;
     }
 
     // Remember when you click a toggle yourself (isTrusted is false for
