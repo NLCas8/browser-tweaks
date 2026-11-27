@@ -9,9 +9,12 @@
 //
 // Markup inside .prose-diff .markdown-body:
 //   > ins, > del           whole block added or removed (bar on the left)
-//   .changed               block that was edited (bar on the left)
+//   > .added, > .removed   same, for some block types (lists, images)
+//   > .changed             block that was edited (bar on the left); nested
+//                          .changed items inside it have no bar
 //   .changed ins / del     the exact words added or removed inside it
-//   .added / .removed      added or removed parts inside lists and tables
+//   .changed .added etc.   added or removed list items and table parts;
+//                          .added.moved is a moved list item (yellow)
 
 Tweaks.register({
   id: "github-rich-diff-contrast",
@@ -29,33 +32,45 @@ Tweaks.register({
     const scope = ".prose-diff .markdown-body";
 
     Tweaks.addStyle(`
-      /* Bars beside whole blocks: solid instead of 40%. */
-      ${scope} > ins {
+      /* Whole blocks added or removed (top level only): only a solid bar.
+         The bar already says the whole block is new or gone, so GitHub's
+         background tint, underline and strike-through are removed from the
+         block and from the diff markers inside it (other styling such as
+         code boxes and table shading stays). */
+      ${scope} > ins,
+      ${scope} > .added {
         box-shadow: inset 4px 0 0 ${green} !important;
-        background-color: ${tint(green, 10)} !important;
       }
-      ${scope} > del {
+      ${scope} > del,
+      ${scope} > .removed {
         box-shadow: inset 4px 0 0 ${red} !important;
-        background-color: ${tint(red, 10)} !important;
       }
-      ${scope} .changed {
+      ${scope} > :is(ins, del, .added, .removed),
+      ${scope} > :is(ins, del, .added, .removed) :is(ins, del, .added, .removed) {
+        background-color: transparent !important;
+        text-decoration: none !important;
+      }
+
+      /* Edited blocks (top level only): a solid bar instead of 40%.
+         .changed is also used on nested list items, table cells and inline
+         spans, which have no bar. */
+      ${scope} > .changed {
         box-shadow: inset 4px 0 0 ${orange} !important;
       }
 
-      /* Words added or removed inside a changed block, lists and tables. */
+      /* Words, list items and table parts added or removed inside a changed
+         block. GitHub's underline and strike-through are removed; the color
+         alone shows the change. Moved list items (.moved) keep GitHub's
+         yellow. */
       ${scope} .changed ins,
-      ${scope} .added {
+      ${scope} .changed .added:not(.moved) {
         background-color: ${tint(green, 35)} !important;
-        text-decoration-line: underline;
-        text-decoration-color: ${green} !important;
-        text-decoration-thickness: 2px;
+        text-decoration: none !important;
       }
       ${scope} .changed del,
-      ${scope} .removed {
+      ${scope} .changed .removed {
         background-color: ${tint(red, 35)} !important;
-        text-decoration-line: line-through;
-        text-decoration-color: ${red} !important;
-        text-decoration-thickness: 2px;
+        text-decoration: none !important;
       }
     `);
   },
