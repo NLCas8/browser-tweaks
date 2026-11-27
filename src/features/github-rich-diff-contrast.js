@@ -72,6 +72,11 @@ Tweaks.register({
         background-color: ${tint(red, 35)} !important;
         text-decoration: none !important;
       }
+      /* GitHub also sets the lines directly on elements inside, such as
+         inline code and code blocks, and a parent cannot remove those. */
+      ${scope} .changed :is(ins, del, .added, .removed) * {
+        text-decoration: none !important;
+      }
     `);
   },
 });
