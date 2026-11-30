@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Browser Tweaks",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A personal collection of small tweaks for websites. Each tweak can be turned on or off in the options.",
   "permissions": ["storage"],
   "options_page": "src/options/options.html",
@@ -22,6 +22,12 @@
         "src/main.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["src/page/github-focus-guard.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
     }
   ]
 }

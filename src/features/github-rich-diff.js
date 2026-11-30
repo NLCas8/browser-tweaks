@@ -82,6 +82,29 @@ Tweaks.register({
       );
     }
 
+    // The element that holds one whole file (header and content).
+    function fileElement(btn) {
+      let el = btn.closest('[id^="diff-"]');
+      while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
+        el = el.parentElement?.closest('[id^="diff-"]');
+      }
+      return el ?? btn.closest(".file");
+    }
+
+    // Whether the file already shows its rich view. The button state alone
+    // is not enough: the classic view marks the toggle as selected only for
+    // the file named in the URL (short_path), even when other files show
+    // their rich view too. The rendered content (.prose-diff) exists only
+    // while a file shows its rich view, so it is checked as well. Without
+    // this, the retries clicked those files again and again, and each click
+    // scrolled the page to that file.
+    function showsRich(btn) {
+      return (
+        isActive(btn) ||
+        Boolean(fileElement(btn)?.querySelector(".prose-diff"))
+      );
+    }
+
     // A stable key for the file a button belongs to. Pull request pages wrap
     // each file in an element with id="diff-<hash>"; commit pages do not, so
     // this returns null there. The page path is included so the same file in
@@ -89,11 +112,8 @@ Tweaks.register({
     // with "diff-" (such as the file tree), so only accept "diff-" followed
     // by a long hash.
     function fileKey(btn) {
-      let el = btn.closest('[id^="diff-"]');
-      while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
-        el = el.parentElement?.closest('[id^="diff-"]');
-      }
-      return el ? `${location.pathname}#${el.id}` : null;
+      const el = fileElement(btn);
+      return el?.id ? `${location.pathname}#${el.id}` : null;
     }
 
     // The element holding the source and rich buttons of one file.
@@ -140,13 +160,17 @@ Tweaks.register({
       for (const btn of document.querySelectorAll(
         "button[aria-label], button[aria-labelledby]"
       )) {
-        if (!isRichToggle(btn) || isActive(btn)) continue;
+        if (!isRichToggle(btn) || showsRich(btn)) continue;
         if (touchedGroups.has(toggleGroup(btn))) continue;
         const key = fileKey(btn);
         if (key && sourceFiles.has(key)) continue;
         const t = tries.get(btn) ?? { count: 0, last: 0 };
         if (t.count >= MAX_TRIES || now - t.last < RETRY_MS) continue;
         tries.set(btn, { count: t.count + 1, last: now });
+        // Tells the focus guard (github-focus-guard.js) that GitHub's
+        // coming focus() on this file's toggle comes from this click.
+        const file = fileElement(btn);
+        if (file) file.dataset.tweaksAutoClick = String(now);
         btn.click();
         scheduleCheck();
       }
