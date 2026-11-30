@@ -1,8 +1,9 @@
 // GitHub: show the rich diff by default.
 //
 // GitHub always shows the source diff first for files that also have a rich
-// view (Markdown, images, notebooks). This switches each such file to the rich
-// view. If you switch a file back to source by hand, it stays that way. (On
+// view. This switches Markdown and other prose files to the rich view (see
+// PROSE_FILE); all other files keep the normal diff. If you switch a file
+// back to source by hand, it stays that way. (On
 // commit pages, which have no file ids, that holds until GitHub draws the
 // file again.)
 //
@@ -91,6 +92,38 @@ Tweaks.register({
       return el ?? btn.closest(".file");
     }
 
+    // Only prose files are switched. GitHub also offers a rich view for other
+    // files (images, notebooks, and in the new view some data files such as
+    // YAML and TOML, whose rich view could keep loading forever). Those keep
+    // GitHub's normal diff.
+    const PROSE_FILE =
+      /\.(md|markdown|mdown|mkdn|mkd|mdx|rst|adoc|asciidoc|org|textile)$/i;
+
+    // The path of the file, or "" when it cannot be found. The classic view
+    // has it in data-tagsearch-path; the new view shows it as the text of the
+    // header link, with invisible text direction marks around it.
+    function filePath(file) {
+      const holder = file.closest("[data-tagsearch-path]") ??
+        file.querySelector("[data-tagsearch-path], [data-path], [data-file-path]");
+      const fromData =
+        holder?.dataset.tagsearchPath ??
+        holder?.dataset.path ??
+        holder?.dataset.filePath;
+      if (fromData) return fromData;
+      for (const link of file.querySelectorAll("a")) {
+        const text = (link.title || link.textContent)
+          .replace(/[‎‏‪-‮⁦-⁩]/g, "")
+          .trim();
+        if (/^[^\s]+\.[A-Za-z0-9]+$/.test(text)) return text;
+      }
+      return "";
+    }
+
+    function isProseFile(btn) {
+      const file = fileElement(btn);
+      return Boolean(file) && PROSE_FILE.test(filePath(file));
+    }
+
     // Whether the file already shows its rich view. The button state alone
     // is not enough: the classic view marks the toggle as selected only for
     // the file named in the URL (short_path), even when other files show
@@ -159,7 +192,7 @@ Tweaks.register({
       for (const btn of document.querySelectorAll(
         "button[aria-label], button[aria-labelledby]"
       )) {
-        if (!isRichToggle(btn) || showsRich(btn)) continue;
+        if (!isRichToggle(btn) || showsRich(btn) || !isProseFile(btn)) continue;
         if (touchedGroups.has(toggleGroup(btn))) continue;
         const key = fileKey(btn);
         if (key && sourceFiles.has(key)) continue;
