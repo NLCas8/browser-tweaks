@@ -105,12 +105,11 @@ Tweaks.register({
       );
     }
 
-    // A stable key for the file a button belongs to. Pull request pages wrap
-    // each file in an element with id="diff-<hash>"; commit pages do not, so
-    // this returns null there. The page path is included so the same file in
-    // another PR gets its own key. Other elements also have ids starting
-    // with "diff-" (such as the file tree), so only accept "diff-" followed
-    // by a long hash.
+    // A stable key for the file a button belongs to: the id of its file
+    // element (see fileElement), with the page path so the same file in
+    // another PR gets its own key. Pull request pages use id="diff-<hash>".
+    // Where the file element has no id (commit pages in the new view), this
+    // returns null and the toggle group is remembered instead.
     function fileKey(btn) {
       const el = fileElement(btn);
       return el?.id ? `${location.pathname}#${el.id}` : null;

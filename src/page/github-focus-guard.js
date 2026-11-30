@@ -9,20 +9,42 @@
 // to another file through the file tree.
 //
 // How: that feature marks each file it clicks with data-tweaks-auto-click
-// (the time of the click). For 5 seconds after that, focus() on a button
-// inside such a file does nothing: no scroll, and your own focus stays where
-// it is. Every other focus() call is untouched. The guard does nothing on
-// pages where the feature is off, because then no file is marked.
+// (the time of the click). For 5 seconds after that, focus() on that file's
+// source or rich toggle does nothing: no scroll, and your own focus stays
+// where it is. Every other focus() call is untouched, including other buttons
+// in the file such as menus that hand focus back when they close. The guard
+// does nothing on pages where the feature is off, because then no file is
+// marked.
 
 (() => {
   const GUARD_MS = 5000;
+  const TOGGLE_LABEL = /^display (the )?(source|rich) diff$/i;
   const originalFocus = HTMLElement.prototype.focus;
+
+  // The accessible name of a button, from aria-label or aria-labelledby.
+  function labelOf(el) {
+    const direct = el.getAttribute("aria-label");
+    if (direct) return direct.trim();
+    const ids = el.getAttribute("aria-labelledby");
+    if (!ids) return "";
+    return ids
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .trim();
+  }
 
   HTMLElement.prototype.focus = function focus(options) {
     if (this instanceof HTMLButtonElement) {
       const file = this.closest("[data-tweaks-auto-click]");
       const clickedAt = Number(file?.dataset.tweaksAutoClick);
-      if (clickedAt && Date.now() - clickedAt <= GUARD_MS) return;
+      if (
+        clickedAt &&
+        Date.now() - clickedAt <= GUARD_MS &&
+        TOGGLE_LABEL.test(labelOf(this))
+      ) {
+        return;
+      }
     }
     return originalFocus.call(this, options);
   };
