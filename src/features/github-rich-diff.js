@@ -84,12 +84,17 @@ Tweaks.register({
     }
 
     // The element that holds one whole file (header and content).
+    // - pull requests: an element with id="diff-<hash>".
+    // - classic commit view: an element with the "file" class.
+    // - new commit view: no id or class to go by, only role="region" (one
+    //   per file). Without this, commit pages found no file, so no file
+    //   counted as prose and Markdown was never switched.
     function fileElement(btn) {
       let el = btn.closest('[id^="diff-"]');
       while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
         el = el.parentElement?.closest('[id^="diff-"]');
       }
-      return el ?? btn.closest(".file");
+      return el ?? btn.closest(".file") ?? btn.closest('[role="region"]');
     }
 
     // Only prose files are switched. GitHub also offers a rich view for other
