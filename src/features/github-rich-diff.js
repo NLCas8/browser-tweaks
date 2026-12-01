@@ -1,8 +1,9 @@
 // GitHub: show the rich diff by default.
 //
 // GitHub always shows the source diff first for files that also have a rich
-// view (Markdown, images, notebooks). This switches each such file to the rich
-// view. If you switch a file back to source by hand, it stays that way. (On
+// view. This switches Markdown and other prose files to the rich view (see
+// PROSE_FILE); all other files keep the normal diff. If you switch a file
+// back to source by hand, it stays that way. (On
 // commit pages, which have no file ids, that holds until GitHub draws the
 // file again.)
 //
@@ -82,18 +83,74 @@ Tweaks.register({
       );
     }
 
-    // A stable key for the file a button belongs to. Pull request pages wrap
-    // each file in an element with id="diff-<hash>"; commit pages do not, so
-    // this returns null there. The page path is included so the same file in
-    // another PR gets its own key. Other elements also have ids starting
-    // with "diff-" (such as the file tree), so only accept "diff-" followed
-    // by a long hash.
-    function fileKey(btn) {
+    // The element that holds one whole file (header and content).
+    // - pull requests: an element with id="diff-<hash>".
+    // - classic commit view: an element with the "file" class.
+    // - new commit view: no id or class to go by, only role="region" (one
+    //   per file). Without this, commit pages found no file, so no file
+    //   counted as prose and Markdown was never switched.
+    function fileElement(btn) {
       let el = btn.closest('[id^="diff-"]');
       while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
         el = el.parentElement?.closest('[id^="diff-"]');
       }
-      return el ? `${location.pathname}#${el.id}` : null;
+      return el ?? btn.closest(".file") ?? btn.closest('[role="region"]');
+    }
+
+    // Only prose files are switched. GitHub also offers a rich view for other
+    // files (images, notebooks, and in the new view some data files such as
+    // YAML and TOML, whose rich view could keep loading forever). Those keep
+    // GitHub's normal diff.
+    const PROSE_FILE =
+      /\.(md|markdown|mdown|mkdn|mkd|mdx|rst|adoc|asciidoc|org|textile)$/i;
+
+    // The path of the file, or "" when it cannot be found. The classic view
+    // has it in data-tagsearch-path; the new view shows it as the text of the
+    // header link, with invisible text direction marks around it.
+    function filePath(file) {
+      const holder = file.closest("[data-tagsearch-path]") ??
+        file.querySelector("[data-tagsearch-path], [data-path], [data-file-path]");
+      const fromData =
+        holder?.dataset.tagsearchPath ??
+        holder?.dataset.path ??
+        holder?.dataset.filePath;
+      if (fromData) return fromData;
+      for (const link of file.querySelectorAll("a")) {
+        const text = (link.title || link.textContent)
+          .replace(/[‎‏‪-‮⁦-⁩]/g, "")
+          .trim();
+        if (/^[^\s]+\.[A-Za-z0-9]+$/.test(text)) return text;
+      }
+      return "";
+    }
+
+    function isProseFile(btn) {
+      const file = fileElement(btn);
+      return Boolean(file) && PROSE_FILE.test(filePath(file));
+    }
+
+    // Whether the file already shows its rich view. The button state alone
+    // is not enough: the classic view marks the toggle as selected only for
+    // the file named in the URL (short_path), even when other files show
+    // their rich view too. The rendered content (.prose-diff) exists only
+    // while a file shows its rich view, so it is checked as well. Without
+    // this, the retries clicked those files again and again, and each click
+    // scrolled the page to that file.
+    function showsRich(btn) {
+      return (
+        isActive(btn) ||
+        Boolean(fileElement(btn)?.querySelector(".prose-diff"))
+      );
+    }
+
+    // A stable key for the file a button belongs to: the id of its file
+    // element (see fileElement), with the page path so the same file in
+    // another PR gets its own key. Pull request pages use id="diff-<hash>".
+    // Where the file element has no id (commit pages in the new view), this
+    // returns null and the toggle group is remembered instead.
+    function fileKey(btn) {
+      const el = fileElement(btn);
+      return el?.id ? `${location.pathname}#${el.id}` : null;
     }
 
     // The element holding the source and rich buttons of one file.
@@ -140,13 +197,17 @@ Tweaks.register({
       for (const btn of document.querySelectorAll(
         "button[aria-label], button[aria-labelledby]"
       )) {
-        if (!isRichToggle(btn) || isActive(btn)) continue;
+        if (!isRichToggle(btn) || showsRich(btn) || !isProseFile(btn)) continue;
         if (touchedGroups.has(toggleGroup(btn))) continue;
         const key = fileKey(btn);
         if (key && sourceFiles.has(key)) continue;
         const t = tries.get(btn) ?? { count: 0, last: 0 };
         if (t.count >= MAX_TRIES || now - t.last < RETRY_MS) continue;
         tries.set(btn, { count: t.count + 1, last: now });
+        // Tells the focus guard (github-focus-guard.js) that GitHub's
+        // coming focus() on this file's toggle comes from this click.
+        const file = fileElement(btn);
+        if (file) file.dataset.tweaksAutoClick = String(now);
         btn.click();
         scheduleCheck();
       }
