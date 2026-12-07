@@ -11,9 +11,11 @@ page="file://$(cd "$(dirname "$0")" && pwd)/test.html"
 out=$("$chrome" --headless --disable-gpu --virtual-time-budget=60000 \
   --dump-dom "$page" 2>/dev/null)
 
-printf '%s\n' "$out" |
+results=$(printf '%s\n' "$out" |
   sed -n '/<pre id="results">/,/<\/pre>/p' |
   sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' |
-  grep -v '^$'
+  grep -v '^$' || true)
+printf '%s\n' "$results"
 
-printf '%s\n' "$out" | grep -q 'ALL PASSED'
+# Only the results block counts, so text in a test's markup cannot pass it.
+printf '%s\n' "$results" | grep -q '^ALL PASSED'
