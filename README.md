@@ -11,6 +11,7 @@ icon).
 | GitHub: rich diff by default | Shows the rendered diff for Markdown and other prose files in pull requests and commits, instead of the source diff. Other files, such as YAML, TOML, images and notebooks, keep the normal diff. |
 | GitHub: collapse unchanged parts of rich diffs | Hides unchanged sections in rich diffs, keeps the blocks around each change as context, and adds a bar to show the hidden part. |
 | GitHub: stronger colors in rich diffs | Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme. |
+| GitHub: cell by cell table diffs | When a table changes in a rich diff, shows one table where only the changed words, added rows and removed rows are marked, instead of the whole old table followed by the whole new table. |
 
 ## Install (unpacked)
 
