@@ -1,4 +1,5 @@
 // Builds the list of features with a checkbox each, and saves changes.
+// Also saves the GitHub token, in local storage so it is not synced.
 
 (async () => {
   const list = document.getElementById("features");
@@ -35,4 +36,17 @@
     await chrome.storage.sync.set({ features });
     status.textContent = "Saved. Reload the page to apply.";
   }
+
+  const form = document.getElementById("token-form");
+  const tokenInput = document.getElementById("token");
+  const tokenStatus = document.getElementById("token-status");
+  const { githubToken } = await chrome.storage.local.get("githubToken");
+  if (githubToken) tokenStatus.textContent = "A token is saved.";
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const token = tokenInput.value.trim();
+    await chrome.storage.local.set({ githubToken: token });
+    tokenInput.value = "";
+    tokenStatus.textContent = token ? "Token saved." : "Token removed.";
+  });
 })();

@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -481,6 +481,141 @@ test("notifications: new rows follow the search, and no bar without rows", async
   eq(getComputedStyle(box.querySelector("li")).display, "none", "row from the next page is filtered");
   search.value = "";
   search.dispatchEvent(new Event("input"));
+});
+
+// ---------------------------------------------------------------- what's new in notifications
+
+// Answers fetch calls to api.github.com from `routes`: { path: { body, link, status } }.
+// A path matches exactly, or as a prefix when it ends with "*".
+function fakeGitHub(routes) {
+  const calls = [];
+  window.fetch = async (url, options) => {
+    const path = String(url).replace("https://api.github.com", "");
+    calls.push({ path, auth: options?.headers?.Authorization });
+    const key = Object.keys(routes).find((k) => (k.endsWith("*") ? path.startsWith(k.slice(0, -1)) : path === k));
+    const route = key ? routes[key] : { status: 404 };
+    const status = route.status ?? 200;
+    return {
+      ok: status < 300,
+      status,
+      json: async () => route.body,
+      headers: { get: (name) => (name.toLowerCase() === "link" ? route.link ?? null : null) },
+    };
+  };
+  return calls;
+}
+
+function notificationRow(repo, num, time, { kind = "pull", unread = true } = {}) {
+  return `<li class="notifications-list-item ${unread ? "notification-unread" : "notification-read"}">
+    <input type="checkbox" name="notification_ids[]" value="${repo}${num}">
+    <a href="https://github.com/${repo}/${kind}/${num}?notification_referrer_id=x"><p>Item ${num}</p></a>
+    <relative-time datetime="${time}"></relative-time></li>`;
+}
+
+const activity = (row) => [...row.querySelectorAll(".tweaks-activity li")].map((li) => li.textContent);
+const at = (seconds) => new Date(Date.parse("2026-12-07T15:00:00Z") + seconds * 1000).toISOString();
+
+test("options: saves the GitHub token in local storage only", async () => {
+  stub.setCalls = [];
+  document.getElementById("token").value = "  secret  ";
+  document.getElementById("token-form").requestSubmit();
+  await settle(20);
+  eq(stub.local.githubToken, "secret", "saved, trimmed");
+  eq(stub.setCalls.length, 0, "not in synced storage");
+  eq(document.getElementById("token").value, "", "field cleared");
+  eq(document.getElementById("token-status").textContent, "Token saved.", "status");
+  stub.local = {};
+});
+
+test("what's new: without a token nothing is fetched", async () => {
+  const calls = fakeGitHub({});
+  stub.local = {};
+  await feature("github-notifications-activity").run();
+  const box = fixture(`<ul>${notificationRow("a/none", 1, at(0))}</ul>`);
+  await settle();
+  eq(calls.length, 0, "no requests");
+  eq(box.querySelector(".tweaks-activity"), null, "no list");
+});
+
+test("what's new: shows the last events before the update, not mine", async () => {
+  const calls = fakeGitHub({
+    "/user": { body: { login: "me" } },
+    "/repos/a/b/issues/5/timeline?per_page=100": {
+      body: [
+        { event: "commented", actor: { login: "old" }, created_at: at(-900), body: "too old to show" },
+        { event: "committed", author: { name: "Cas" }, committer: { date: at(-600) }, message: "fix:  the\nthing" },
+        { event: "reviewed", id: 77, user: { login: "alice" }, submitted_at: at(-60), state: "changes_requested", body: "Oversaw some" },
+        { event: "commented", actor: { login: "me" }, created_at: at(-30), body: "my own" },
+        { event: "mentioned", actor: { login: "me" }, created_at: at(-20) },
+        { event: "assigned", actor: { login: "robin" }, created_at: at(60), assignee: { login: "x" } },
+      ],
+    },
+    "/repos/a/b/pulls/5/comments*": {
+      body: [
+        { user: { login: "alice" }, created_at: at(-60), body: "part of review 77", pull_request_review_id: 77 },
+        { user: { login: "robin" }, created_at: at(-10), body: "@me what about this?", pull_request_review_id: 88 },
+      ],
+    },
+    "/repos/a/b/issues/6/timeline?per_page=100": {
+      body: [{ event: "closed", actor: { login: "ann" }, created_at: at(-5) }],
+    },
+  });
+  stub.local = { githubToken: "tok" };
+  await feature("github-notifications-activity").run();
+  const box = fixture(`<ul>
+    ${notificationRow("a/b", 5, at(0))}
+    ${notificationRow("a/b", 6, at(0), { kind: "issues" })}
+    ${notificationRow("a/b", 7, at(0), { unread: false })}</ul>`);
+  await settle();
+  const [pull, issue, read] = box.querySelectorAll("li.notifications-list-item");
+  eq(
+    activity(pull),
+    ["Cas pushed a commit: fix: the thing", "alice requested changes: Oversaw some", "robin commented on code (mentions you): @me what about this?"],
+    "last three, own events and later ones left out, review comment not twice"
+  );
+  eq(activity(issue), ["ann closed it"], "issues work too");
+  eq(read.querySelector(".tweaks-activity"), null, "read rows are left alone");
+  assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
+  assert(!calls.some((c) => c.path.startsWith("/repos/a/b/pulls/6")), "no code comments for issues");
+  assert(!calls.some((c) => c.path.includes("/7/")), "nothing fetched for read rows");
+
+  const before = calls.length;
+  pull.append(document.createElement("span"));
+  await settle();
+  eq(calls.length, before, "not fetched again for the same update");
+  stub.local = {};
+});
+
+test("what's new: long timelines read the last two pages", async () => {
+  const page = (n) => `/repositories/1/issues/9/timeline?per_page=100&page=${n}`;
+  const calls = fakeGitHub({
+    "/user": { body: { login: "me" } },
+    "/repos/a/c/issues/9/timeline?per_page=100": {
+      body: [{ event: "commented", actor: { login: "first" }, created_at: at(-50) }],
+      link: `<https://api.github.com${page(2)}>; rel="next", <https://api.github.com${page(4)}>; rel="last"`,
+    },
+    [page(3)]: { body: [{ event: "commented", actor: { login: "third" }, created_at: at(-20) }] },
+    [page(4)]: { body: [{ event: "commented", actor: { login: "last" }, created_at: at(-10) }] },
+    "/repos/a/c/pulls/9/comments*": { body: [] },
+  });
+  stub.local = { githubToken: "tok" };
+  await feature("github-notifications-activity").run();
+  const box = fixture(`<ul>${notificationRow("a/c", 9, at(0))}</ul>`);
+  await settle();
+  eq(activity(box.querySelector("li")), ["third commented", "last commented"], "pages 3 and 4, not page 1");
+  assert(!calls.some((c) => c.path === page(2)), "page 2 skipped");
+  stub.local = {};
+});
+
+test("what's new: an API error says to check the token", async () => {
+  fakeGitHub({ "/user": { status: 401 }, "/repos/a/d/issues/1/timeline?per_page=100": { status: 401 } });
+  stub.local = { githubToken: "bad" };
+  await feature("github-notifications-activity").run();
+  const box = fixture(`<ul>${notificationRow("a/d", 1, at(0))}</ul>`);
+  await settle();
+  const text = activity(box.querySelector("li")).join();
+  assert(text.includes("401") && text.includes("options page"), `error shown: ${text}`);
+  stub.local = {};
 });
 
 // ---------------------------------------------------------------- runner

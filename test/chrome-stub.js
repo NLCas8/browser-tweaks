@@ -3,6 +3,7 @@
 
 const stub = {
   saved: {}, // what chrome.storage.sync holds
+  local: {}, // what chrome.storage.local holds
   setCalls: [],
   clickListeners: [],
   optionsOpened: 0,
@@ -13,6 +14,10 @@ Object.defineProperty(window, "chrome", {
   writable: true,
   value: {
     storage: {
+      local: {
+        get: async (key) => ({ [key]: stub.local[key] }),
+        set: async (items) => Object.assign(stub.local, items),
+      },
       sync: {
         get: async (key) => ({ [key]: stub.saved[key] }),
         set: async (items) => {
