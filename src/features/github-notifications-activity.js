@@ -43,6 +43,9 @@ Tweaks.register({
       .tweaks-activity strong { color: var(--fgColor-default, inherit); }
     `);
 
+    // No extension permission is needed for api.github.com: github.com pages
+    // may call it, and it allows requests from any site. If either changes,
+    // rows show the "Could not load" message.
     async function api(url) {
       const res = await fetch(url.startsWith("http") ? url : API + url, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
