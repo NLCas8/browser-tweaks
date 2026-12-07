@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -414,6 +414,73 @@ test("tables: a del that is not a table is left alone", async () => {
   const box = fixture(richDiff("<del><p>old text</p></del><ins><p>new text</p></ins>"));
   await settle();
   eq(box.querySelector(".markdown-body > del").hidden, false, "paragraph untouched");
+});
+
+// ---------------------------------------------------------------- notifications
+
+function notification(id, title, icon) {
+  return `<li class="notifications-list-item">
+    <input type="checkbox" name="notification_ids[]" value="${id}">
+    <svg class="octicon ${icon}"></svg><p class="markdown-title">${title}</p></li>`;
+}
+
+test("notifications: search hides rows, buttons tick merged or closed PRs", async () => {
+  feature("github-notifications-search").run();
+  const box = fixture(`<div class="Box"><div class="Box-header">
+    <label><input type="checkbox" data-check-all> Select all</label></div><ul>
+    ${notification(1, "Add login page", "octicon-git-merge")}
+    ${notification(2, "Fix login bug", "octicon-git-pull-request-closed")}
+    ${notification(3, "Update readme", "octicon-git-merge")}
+    ${notification(4, "Login tweaks", "octicon-git-pull-request")}
+  </ul></div>`);
+  await settle();
+  const bar = box.querySelector(".tweaks-notif-bar");
+  assert(bar && bar.nextElementSibling === box.querySelector(".Box"), "bar above the list");
+  const rows = [...box.querySelectorAll("li")];
+  const shown = () => rows.filter((r) => getComputedStyle(r).display !== "none").map((r) => r.textContent.trim());
+  const ticked = () => rows.filter((r) => r.querySelector("input").checked).length;
+
+  const search = bar.querySelector("input[type=search]");
+  search.value = "LOGIN  fix";
+  search.dispatchEvent(new Event("input"));
+  eq(shown(), ["Fix login bug"], "every word must match, any case");
+
+  search.value = "login";
+  search.dispatchEvent(new Event("input"));
+  const label = box.querySelector("label");
+  const group = label.nextElementSibling;
+  assert(group?.classList.contains("tweaks-notif-buttons"), "buttons right after Select all");
+  const [merged, closed] = group.querySelectorAll("button");
+  let changes = 0;
+  box.addEventListener("change", () => changes++);
+  merged.click();
+  eq(rows.map((r) => r.querySelector("input").checked), [true, false, false, false], "only shown merged PRs");
+  eq(changes, 1, "GitHub hears about the tick");
+  closed.click();
+  closed.click();
+  eq(ticked(), 2, "closed added, a second click does not untick");
+  eq(label.querySelector("input").checked, false, "Select all itself untouched");
+
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
+  eq(shown().length, 4, "empty search shows all");
+});
+
+test("notifications: new rows follow the search, and no bar without rows", async () => {
+  const before = document.querySelectorAll(".tweaks-notif-bar").length;
+  fixture("<ul><li>not a notification</li></ul>");
+  await settle();
+  eq(document.querySelectorAll(".tweaks-notif-bar").length, before, "no extra bar");
+  eq(document.querySelectorAll(".tweaks-notif-buttons").length, 1, "one set of buttons");
+
+  const search = document.querySelector(".tweaks-notif-bar input");
+  search.value = "readme";
+  search.dispatchEvent(new Event("input"));
+  const box = fixture(`<ul>${notification(9, "Next page item", "octicon-git-merge")}</ul>`);
+  await settle();
+  eq(getComputedStyle(box.querySelector("li")).display, "none", "row from the next page is filtered");
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
 });
 
 // ---------------------------------------------------------------- runner
