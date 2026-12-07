@@ -4,10 +4,20 @@
   "version": "0.2.1",
   "minimum_chrome_version": "111",
   "description": "A personal collection of small tweaks for websites. Each tweak can be turned on or off in the options.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["storage"],
   "options_page": "src/options/options.html",
   "action": {
-    "default_title": "Browser Tweaks options"
+    "default_title": "Browser Tweaks options",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
   },
   "background": {
     "service_worker": "src/background.js"
