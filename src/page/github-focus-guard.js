@@ -15,6 +15,12 @@
 // in the file such as menus that hand focus back when they close. The guard
 // does nothing on pages where the feature is off, because then no file is
 // marked.
+//
+// The guard is only in place for those 5 seconds, and only on buttons. Any
+// focus() call that passes through it makes Chrome treat this file as its
+// source, so warnings caused by GitHub's own styles (such as the deprecated
+// "position-visibility: anchors-visible") would show up on the extension's
+// Errors page. Outside the window, GitHub's focus() calls skip it entirely.
 
 (() => {
   const GUARD_MS = 5000;
@@ -34,18 +40,32 @@
       .trim();
   }
 
-  HTMLElement.prototype.focus = function focus(options) {
-    if (this instanceof HTMLButtonElement) {
-      const file = this.closest("[data-tweaks-auto-click]");
-      const clickedAt = Number(file?.dataset.tweaksAutoClick);
-      if (
-        clickedAt &&
-        Date.now() - clickedAt <= GUARD_MS &&
-        TOGGLE_LABEL.test(labelOf(this))
-      ) {
-        return;
-      }
+  function guardedFocus(options) {
+    const file = this.closest("[data-tweaks-auto-click]");
+    const clickedAt = Number(file?.dataset.tweaksAutoClick);
+    if (
+      clickedAt &&
+      Date.now() - clickedAt <= GUARD_MS &&
+      TOGGLE_LABEL.test(labelOf(this))
+    ) {
+      return;
     }
     return originalFocus.call(this, options);
-  };
+  }
+
+  // Put the guard on buttons when a file gets marked, and take it off again
+  // GUARD_MS after the last mark. Buttons normally inherit focus() from
+  // HTMLElement, so deleting our own copy restores the original.
+  let removeTimer = null;
+  new MutationObserver(() => {
+    HTMLButtonElement.prototype.focus = guardedFocus;
+    clearTimeout(removeTimer);
+    removeTimer = setTimeout(() => {
+      delete HTMLButtonElement.prototype.focus;
+    }, GUARD_MS + 100);
+  }).observe(document, {
+    attributes: true,
+    attributeFilter: ["data-tweaks-auto-click"],
+    subtree: true,
+  });
 })();

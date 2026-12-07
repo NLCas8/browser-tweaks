@@ -141,17 +141,25 @@ test("background: clicking the toolbar icon opens the options page", () => {
 
 // ---------------------------------------------------------------- focus guard
 
-test("focus guard: blocks focus on a toggle the feature just clicked", () => {
+const guardOn = () => Object.hasOwn(HTMLButtonElement.prototype, "focus");
+
+test("focus guard: blocks focus on a toggle the feature just clicked, then steps aside", async () => {
+  eq(guardOn(), false, "off before any file is marked");
   const box = fixture(`
-    <div class="file" data-tweaks-auto-click="${Date.now()}">
+    <div class="file">
       <button aria-label="Display the rich diff">rich</button>
       <button aria-label="More options">menu</button>
     </div>
-    <div class="file" data-tweaks-auto-click="${Date.now() - 5500}">
-      <button aria-label="Display the source diff">old</button>
-    </div>
+    <div class="file"><button aria-label="Display the source diff">old</button></div>
     <div class="file"><button aria-label="Display the rich diff">plain</button></div>`);
+  const [fresh, earlier] = box.querySelectorAll(".file");
   const [rich, menu, old, plain] = box.querySelectorAll("button");
+  // Marked the way the rich diff feature does it: on a file already shown.
+  fresh.dataset.tweaksAutoClick = String(Date.now());
+  earlier.dataset.tweaksAutoClick = String(Date.now() - 5500);
+  await settle(0);
+  eq(guardOn(), true, "on after a file is marked");
+
   document.body.focus();
   rich.focus();
   assert(document.activeElement !== rich, "fresh auto click: no focus");
@@ -162,6 +170,12 @@ test("focus guard: blocks focus on a toggle the feature just clicked", () => {
   plain.focus();
   assert(document.activeElement === plain, "files that were not clicked are untouched");
   plain.blur();
+
+  await settle(5200);
+  eq(guardOn(), false, "off again once the 5 seconds are over");
+  rich.focus();
+  assert(document.activeElement === rich, "focus works normally again");
+  rich.blur();
 });
 
 // ---------------------------------------------------------------- rich diff by default
