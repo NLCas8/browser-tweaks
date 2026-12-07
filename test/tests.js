@@ -155,11 +155,11 @@ test("focus guard: blocks focus on a toggle the feature just clicked, then steps
     <div class="file"><button aria-label="Display the rich diff">plain</button></div>`);
   const [fresh, earlier] = box.querySelectorAll(".file");
   const [rich, menu, old, plain] = box.querySelectorAll("button");
-  // Marked the way the rich diff feature does it: on a file already shown.
+  // Marked the way the rich diff feature does it.
   fresh.dataset.tweaksAutoClick = String(Date.now());
   earlier.dataset.tweaksAutoClick = String(Date.now() - 5500);
-  await settle(0);
-  eq(guardOn(), true, "on after a file is marked");
+  document.dispatchEvent(new CustomEvent("tweaks-auto-click"));
+  eq(guardOn(), true, "on at once after the signal");
 
   document.body.focus();
   rich.focus();
@@ -205,9 +205,14 @@ test("rich diff: switches Markdown files once the click takes effect", async () 
   const box = fixture(classicFile("docs/README.md"));
   const rich = box.querySelector('[aria-label="Display the rich diff"]');
   const clicks = countClicks(rich);
-  rich.addEventListener("click", () => rich.classList.add("selected"));
+  let guardDuringClick = null;
+  rich.addEventListener("click", () => {
+    guardDuringClick = guardOn();
+    rich.classList.add("selected");
+  });
   await settle(2000); // past one retry pause
   eq(clicks.n, 1, "clicked once");
+  eq(guardDuringClick, true, "focus guard already on during the click");
   assert(box.firstElementChild.dataset.tweaksAutoClick, "file marked for the focus guard");
 });
 

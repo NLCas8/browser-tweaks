@@ -21,6 +21,8 @@
 // source, so warnings caused by GitHub's own styles (such as the deprecated
 // "position-visibility: anchors-visible") would show up on the extension's
 // Errors page. Outside the window, GitHub's focus() calls skip it entirely.
+// (A call made as HTMLElement.prototype.focus.call(button) would skip it too.
+// GitHub does not do that today.)
 
 (() => {
   const GUARD_MS = 5000;
@@ -53,19 +55,18 @@
     return originalFocus.call(this, options);
   }
 
-  // Put the guard on buttons when a file gets marked, and take it off again
-  // GUARD_MS after the last mark. Buttons normally inherit focus() from
+  // Put the guard on buttons when the feature is about to click, and take it
+  // off again GUARD_MS after the last click. The feature sends a
+  // "tweaks-auto-click" event right before each click. Events reach this
+  // script at once, even though it runs in another context, so the guard is
+  // on before the click happens. Buttons normally inherit focus() from
   // HTMLElement, so deleting our own copy restores the original.
   let removeTimer = null;
-  new MutationObserver(() => {
+  document.addEventListener("tweaks-auto-click", () => {
     HTMLButtonElement.prototype.focus = guardedFocus;
     clearTimeout(removeTimer);
     removeTimer = setTimeout(() => {
       delete HTMLButtonElement.prototype.focus;
     }, GUARD_MS + 100);
-  }).observe(document, {
-    attributes: true,
-    attributeFilter: ["data-tweaks-auto-click"],
-    subtree: true,
   });
 })();

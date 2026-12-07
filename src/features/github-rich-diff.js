@@ -208,6 +208,8 @@ Tweaks.register({
         // coming focus() on this file's toggle comes from this click.
         const file = fileElement(btn);
         if (file) file.dataset.tweaksAutoClick = String(now);
+        // Switches the focus guard on before the click.
+        document.dispatchEvent(new CustomEvent("tweaks-auto-click"));
         btn.click();
         scheduleCheck();
       }
