@@ -12,6 +12,7 @@ icon).
 | GitHub: collapse unchanged parts of rich diffs | Hides unchanged sections in rich diffs, keeps the blocks around each change as context, and adds a bar to show the hidden part. |
 | GitHub: stronger colors in rich diffs | Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme. |
 | GitHub: cell by cell table diffs | When a table changes in a rich diff, shows one table where only the changed words, added rows and removed rows are marked, instead of the whole old table followed by the whole new table. |
+| GitHub: search and select notifications | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
 
 ## Install (unpacked)
 
