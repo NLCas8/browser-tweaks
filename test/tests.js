@@ -62,6 +62,7 @@ test("core: loadEnabled uses defaults, and saved settings win", async () => {
 });
 
 test("core: onDomChange runs at once, then once per batch of changes", async () => {
+  await settle(); // let the options page finish building, or it counts too
   let calls = 0;
   const observer = Tweaks.onDomChange(() => calls++);
   eq(calls, 1, "runs at once");
