@@ -611,6 +611,23 @@ test("what's new: long timelines read the last two pages", async () => {
   stub.local = {};
 });
 
+test("what's new: the token is only sent to GitHub's API", async () => {
+  const calls = fakeGitHub({
+    "/user": { body: { login: "me" } },
+    "/repos/a/e/issues/2/timeline?per_page=100": {
+      body: [],
+      link: '<https://evil.example/timeline?page=2>; rel="last"',
+    },
+  });
+  stub.local = { githubToken: "tok" };
+  await feature("github-notifications-activity").run();
+  const box = fixture(`<ul>${notificationRow("a/e", 2, at(0), { kind: "issues" })}</ul>`);
+  await settle();
+  assert(!calls.some((c) => c.path.includes("evil.example")), "nothing sent elsewhere");
+  assert(activity(box.querySelector("li")).join().includes("outside GitHub"), "error shown");
+  stub.local = {};
+});
+
 test("what's new: an API error says to check the token", async () => {
   fakeGitHub({ "/user": { status: 401 }, "/repos/a/d/issues/1/timeline?per_page=100": { status: 401 } });
   stub.local = { githubToken: "bad" };

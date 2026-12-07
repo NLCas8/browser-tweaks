@@ -46,8 +46,11 @@ Tweaks.register({
     // No extension permission is needed for api.github.com: github.com pages
     // may call it, and it allows requests from any site. If either changes,
     // rows show the "Could not load" message.
-    async function api(url) {
-      const res = await fetch(url.startsWith("http") ? url : API + url, {
+    async function api(path) {
+      const url = path.startsWith("http") ? path : API + path;
+      // The token goes to GitHub's API only, also when a next page link says otherwise.
+      if (!url.startsWith(`${API}/`)) throw new Error("a link outside GitHub's API");
+      const res = await fetch(url, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
       });
       if (!res.ok) throw new Error(`GitHub said ${res.status}`);
