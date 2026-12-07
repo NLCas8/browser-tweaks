@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs test/test.html in headless Chrome and prints the results.
+# Exits with 1 if any test failed or the page did not finish.
+set -eu
+
+chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+page="file://$(cd "$(dirname "$0")" && pwd)/test.html"
+
+# The virtual time budget lets timers run without waiting in real time, so
+# the retry tests take seconds of page time but finish at once.
+out=$("$chrome" --headless --disable-gpu --virtual-time-budget=60000 \
+  --dump-dom "$page" 2>/dev/null)
+
+printf '%s\n' "$out" |
+  sed -n '/<pre id="results">/,/<\/pre>/p' |
+  sed -e 's/<[^>]*>//g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' |
+  grep -v '^$'
+
+printf '%s\n' "$out" | grep -q 'ALL PASSED'
