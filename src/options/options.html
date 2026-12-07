@@ -12,6 +12,19 @@
       <p class="hint">Turn tweaks on or off. Reload the page you are on to apply a change.</p>
       <ul id="features"></ul>
       <p id="status" role="status"></p>
+
+      <h2>GitHub token</h2>
+      <p class="hint">
+        Needed for "what's new in notifications". Create a fine-grained token in
+        GitHub (Settings, Developer settings, Fine-grained tokens) that can only
+        read: set Metadata, Issues and Pull requests to "Read-only", for the
+        organizations you want. It is kept in this browser only.
+      </p>
+      <form id="token-form">
+        <input type="password" id="token" autocomplete="off" aria-label="GitHub token" />
+        <button type="submit">Save token</button>
+      </form>
+      <p id="token-status" role="status"></p>
     </main>
 
     <!-- Load the core and every feature so this page can list them. -->
@@ -21,6 +34,7 @@
     <script src="../features/github-rich-diff-contrast.js"></script>
     <script src="../features/github-rich-diff-tables.js"></script>
     <script src="../features/github-notifications-search.js"></script>
+    <script src="../features/github-notifications-activity.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

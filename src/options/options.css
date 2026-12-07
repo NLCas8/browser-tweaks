@@ -43,3 +43,16 @@ li span {
   min-height: 1.5em;
   opacity: 0.7;
 }
+
+#token-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+#token {
+  flex: 1;
+}
+
+#token-status {
+  opacity: 0.7;
+}
