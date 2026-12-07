@@ -103,6 +103,16 @@ Tweaks.register({
         commented: "reviewed",
         dismissed: "had a review dismissed",
       };
+      const phrases = {
+        "cross-referenced": "mentioned it in another issue or pull request",
+        head_ref_deleted: "deleted the branch",
+        head_ref_force_pushed: "force-pushed the branch",
+        head_ref_restored: "restored the branch",
+        ready_for_review: "marked it ready for review",
+        convert_to_draft: "turned it into a draft",
+        review_request_removed: "removed a review request",
+        renamed: "renamed it",
+      };
       let text;
       switch (e.event) {
         case "commented":
@@ -121,9 +131,11 @@ Tweaks.register({
           text = `asked ${e.requested_reviewer?.login ?? e.requested_team?.name ?? "someone"} for a review`;
           break;
         case "assigned":
-        case "unassigned":
-          text = `${e.event} ${e.assignee?.login ?? "someone"}`;
+        case "unassigned": {
+          const target = e.assignee?.login === who ? "themselves" : e.assignee?.login ?? "someone";
+          text = `${e.event} ${target}`;
           break;
+        }
         case "labeled":
           text = `added the label "${e.label?.name}"`;
           break;
@@ -138,7 +150,7 @@ Tweaks.register({
         case "unsubscribed":
           return null;
         default:
-          text = (e.event ?? "changed it").replace(/_/g, " ");
+          text = phrases[e.event] ?? (e.event ?? "changed it").replace(/_/g, " ");
       }
       return { time, who, text };
     }

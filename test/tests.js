@@ -557,7 +557,11 @@ test("what's new: shows the last events before the update, not mine", async () =
       ],
     },
     "/repos/a/b/issues/6/timeline?per_page=100": {
-      body: [{ event: "closed", actor: { login: "ann" }, created_at: at(-5) }],
+      body: [
+        { event: "assigned", actor: { login: "ann" }, assignee: { login: "ann" }, created_at: at(-7) },
+        { event: "cross-referenced", actor: { login: "ann" }, created_at: at(-6) },
+        { event: "closed", actor: { login: "ann" }, created_at: at(-5) },
+      ],
     },
   });
   stub.local = { githubToken: "tok" };
@@ -573,7 +577,7 @@ test("what's new: shows the last events before the update, not mine", async () =
     ["Cas pushed a commit: fix: the thing", "alice requested changes: Oversaw some", "robin commented on code (mentions you): @me what about this?"],
     "last three, own events and later ones left out, review comment not twice"
   );
-  eq(activity(issue), ["ann closed it"], "issues work too");
+  eq(activity(issue), ["ann assigned themselves", "ann mentioned it in another issue or pull request", "ann closed it"], "issues work too, in plain words");
   eq(read.querySelector(".tweaks-activity"), null, "read rows are left alone");
   assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
   assert(!calls.some((c) => c.path.startsWith("/repos/a/b/pulls/6")), "no code comments for issues");
