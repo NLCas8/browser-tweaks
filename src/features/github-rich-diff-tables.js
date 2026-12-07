@@ -32,15 +32,17 @@ Tweaks.register({
   defaultOn: true,
   run() {
     const PAIR = ".prose-diff .markdown-body > del:not([data-tweaks-table])";
-    // Cells longer than this (in words times words) get one plain
-    // "old struck out, new added" instead of a word diff, to keep it fast.
-    const MAX_WORD_DIFF = 4_000_000;
+    // Limit for the longest common part search (old items times new items),
+    // to keep the page fast. A bigger cell gets the whole old text red and the
+    // whole new text green; a bigger table keeps GitHub's view.
+    const MAX_LCS = 4_000_000;
 
     Tweaks.onDomChange(() => {
       for (const del of document.querySelectorAll(PAIR)) {
-        del.dataset.tweaksTable = "1";
         const ins = del.nextElementSibling;
+        // GitHub may add the ins later, so only mark the del once it is there.
         if (ins?.tagName !== "INS") continue;
+        del.dataset.tweaksTable = "1";
         const oldWrap = tableWrapper(del);
         const newWrap = tableWrapper(ins);
         if (!oldWrap || !newWrap) continue;
@@ -77,6 +79,7 @@ Tweaks.register({
       const oldRows = [...tableOf(oldWrap).rows];
       const newRows = [...tableOf(newWrap).rows];
       if (oldRows[0]?.cells.length !== newRows[0]?.cells.length) return null;
+      if (oldRows.length * newRows.length > MAX_LCS) return null;
 
       const matches = lcs(oldRows.map(rowKey), newRows.map(rowKey));
       if (matches.length === 0) return null;
@@ -103,11 +106,11 @@ Tweaks.register({
           }
           row?.classList.add("added");
           if (old) {
-            const copy = old.cloneNode(true);
-            copy.classList.add("removed");
+            const removedRow = old.cloneNode(true);
+            removedRow.classList.add("removed");
             const next = row ?? rows[nEnd];
-            if (next) next.before(copy);
-            else rows.at(-1).after(copy);
+            if (next) next.before(removedRow);
+            else rows.at(-1).after(removedRow);
           }
         }
         o = oEnd + 1;
@@ -148,7 +151,7 @@ Tweaks.register({
       const a = tokens(oldCell);
       const b = tokens(newCell);
       const matches =
-        a.length * b.length <= MAX_WORD_DIFF ? lcs(a.map((t) => t.key), b.map((t) => t.key)) : [];
+        a.length * b.length <= MAX_LCS ? lcs(a.map((t) => t.key), b.map((t) => t.key)) : [];
 
       const out = document.createDocumentFragment();
       const wrap = (tag, list) => {
@@ -175,8 +178,8 @@ Tweaks.register({
         if (node.nodeType === Node.TEXT_NODE) {
           // Each word keeps the spaces after it, so a changed phrase becomes
           // one red part and one green part instead of a word-by-word mix.
-          for (const word of node.data.split(/(?<=\s)(?=\S)/)) {
-            if (word) list.push({ key: word, node: document.createTextNode(word) });
+          for (const word of node.data.match(/\s*\S+\s*|\s+/g) ?? []) {
+            list.push({ key: word, node: document.createTextNode(word) });
           }
         } else if (node.nodeType === Node.ELEMENT_NODE) {
           list.push({ key: node.outerHTML, node });
