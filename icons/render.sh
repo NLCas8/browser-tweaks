@@ -27,7 +27,7 @@ cat > _render.html <<'HTML'
 HTML
 trap 'rm -f _render.html' EXIT
 
-written=$("$chrome" --headless --disable-gpu --allow-file-access-from-files \
+written=$("$chrome" --headless --no-sandbox --disable-gpu --allow-file-access-from-files \
   --virtual-time-budget=5000 --dump-dom "file://$PWD/_render.html" 2>/dev/null |
   sed -e 's/.*<pre id="out">//' -e 's/<\/pre>.*//' |
   while read -r n b64; do

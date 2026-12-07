@@ -42,6 +42,13 @@ the tests in [`test/tests.js`](test/tests.js) build GitHub-like markup and
 check what each feature did to it. You can also open the page in Chrome
 yourself to see the results.
 
+Both `test/run.sh` and `icons/render.sh` look for Chrome where macOS puts
+it. Anywhere else, point them at your Chrome or Chromium with `CHROME`:
+
+```sh
+CHROME=/usr/bin/chromium ./test/run.sh
+```
+
 ## Add a feature
 
 1. Create `src/features/<site>-<name>.js` and call `Tweaks.register({...})`.
