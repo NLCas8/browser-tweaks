@@ -22,6 +22,19 @@ icon).
 After you change the code, click the reload icon on the extension card, then
 reload the web page.
 
+## Tests
+
+```sh
+./test/run.sh
+```
+
+This opens [`test/test.html`](test/test.html) in headless Chrome and prints
+one line per test. The page loads the real extension files, with a small fake
+of Chrome's extension APIs ([`test/chrome-stub.js`](test/chrome-stub.js)), and
+the tests in [`test/tests.js`](test/tests.js) build GitHub-like markup and
+check what each feature did to it. You can also open the page in Chrome
+yourself to see the results.
+
 ## Add a feature
 
 1. Create `src/features/<site>-<name>.js` and call `Tweaks.register({...})`.
@@ -34,3 +47,5 @@ reload the web page.
 3. Add a `<script>` tag for it in
    [`src/options/options.html`](src/options/options.html) so it shows up on the
    options page.
+4. Add a `<script>` tag for it in [`test/test.html`](test/test.html), and
+   tests for it in [`test/tests.js`](test/tests.js).

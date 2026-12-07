@@ -1,0 +1,415 @@
+// Tests for the core, the entry point, the options page, the background
+// script, the focus guard and every feature. Each test builds a bit of
+// GitHub-like markup in #fixtures and checks what the code did to it.
+//
+// Not covered: remembering clicks you make yourself on a source or rich
+// toggle. The code only trusts real clicks (event.isTrusted), and a script
+// cannot make one.
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+
+function assert(ok, message) {
+  if (!ok) throw new Error(message);
+}
+// Compares plain values. Page elements would all turn into "{}" here, so
+// compare those with assert(a === b) instead.
+function eq(actual, expected, message) {
+  if (actual instanceof Node) throw new Error(`${message}: use assert for elements`);
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${message}\n    expected ${e}\n    got      ${a}`);
+}
+
+// Waits long enough for Tweaks.onDomChange to have run (it waits up to 100 ms).
+const settle = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function fixture(html) {
+  const el = document.createElement("div");
+  el.innerHTML = html;
+  document.getElementById("fixtures").append(el);
+  return el;
+}
+
+const feature = (id) => Tweaks.features.find((f) => f.id === id);
+
+// ---------------------------------------------------------------- core
+
+test("core: every feature is registered with all its fields", () => {
+  eq(
+    Tweaks.features.map((f) => f.id),
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables"],
+    "feature ids"
+  );
+  for (const f of Tweaks.features) {
+    assert(f.name && f.description, `${f.id} has a name and description`);
+    assert(typeof f.run === "function", `${f.id} has run()`);
+    assert(f.matches(new URL("https://github.com/a/b/pull/1")), `${f.id} matches github.com`);
+    assert(!f.matches(new URL("https://example.com/")), `${f.id} skips other sites`);
+  }
+});
+
+test("core: loadEnabled uses defaults, and saved settings win", async () => {
+  stub.saved = {};
+  const defaults = await Tweaks.loadEnabled();
+  for (const f of Tweaks.features) eq(defaults[f.id], f.defaultOn, `default for ${f.id}`);
+
+  stub.saved = { features: { "github-rich-diff": false } };
+  const saved = await Tweaks.loadEnabled();
+  eq(saved["github-rich-diff"], false, "saved setting");
+  eq(saved["github-rich-diff-tables"], true, "unsaved feature keeps its default");
+  stub.saved = {};
+});
+
+test("core: onDomChange runs at once, then once per batch of changes", async () => {
+  let calls = 0;
+  const observer = Tweaks.onDomChange(() => calls++);
+  eq(calls, 1, "runs at once");
+  const box = fixture("");
+  box.append(document.createElement("p"), document.createElement("p"));
+  box.append(document.createElement("p"));
+  await settle();
+  eq(calls, 2, "three changes, one more run");
+  observer.disconnect();
+});
+
+test("core: addStyle adds a stylesheet", () => {
+  const style = Tweaks.addStyle("#nothing { color: red; }");
+  assert(style.isConnected && style.textContent.includes("#nothing"), "style in the page");
+  style.remove();
+});
+
+// ---------------------------------------------------------------- main.js
+
+test("main: runs only enabled features that match, and survives errors", async () => {
+  const ran = [];
+  const errors = [];
+  const consoleError = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  const fakes = [
+    { id: "fake-on", defaultOn: true, matches: () => true, run: () => ran.push("on") },
+    { id: "fake-off", defaultOn: false, matches: () => true, run: () => ran.push("off") },
+    { id: "fake-elsewhere", defaultOn: true, matches: () => false, run: () => ran.push("elsewhere") },
+    { id: "fake-broken", defaultOn: true, matches: () => true, run: () => { throw new Error("boom"); } },
+    { id: "fake-after", defaultOn: true, matches: () => true, run: () => ran.push("after") },
+  ];
+  const real = Tweaks.features.splice(0);
+  Tweaks.features.push(...fakes);
+  try {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "../src/main.js";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.body.append(script);
+    });
+    await settle(20);
+  } finally {
+    Tweaks.features.splice(0, Infinity, ...real);
+    console.error = consoleError;
+  }
+  eq(ran, ["on", "after"], "features that ran");
+  assert(errors.some((e) => e.includes("fake-broken")), "the error is logged");
+});
+
+// ---------------------------------------------------------------- options page
+
+test("options: lists every feature with its setting, and saves changes", async () => {
+  await settle(20); // options.js loads the settings first
+  const boxes = [...document.querySelectorAll("#features input[type=checkbox]")];
+  eq(boxes.map((b) => b.id), Tweaks.features.map((f) => `feature-${f.id}`), "one checkbox per feature");
+  eq(boxes.map((b) => b.checked), Tweaks.features.map((f) => f.defaultOn), "checked when on");
+  const label = document.querySelector('label[for="feature-github-rich-diff-tables"]');
+  assert(label.textContent.includes("cell by cell"), "label shows the name");
+
+  boxes[0].checked = false;
+  boxes[0].dispatchEvent(new Event("change"));
+  await settle(20);
+  eq(stub.setCalls.at(-1).features["github-rich-diff"], false, "saved the change");
+  eq(stub.setCalls.at(-1).features["github-rich-diff-tables"], true, "saved the others too");
+  assert(document.getElementById("status").textContent.startsWith("Saved"), "status message");
+  stub.saved = {};
+});
+
+// ---------------------------------------------------------------- background
+
+test("background: clicking the toolbar icon opens the options page", () => {
+  eq(stub.clickListeners.length, 1, "one listener");
+  stub.clickListeners[0]();
+  eq(stub.optionsOpened, 1, "options page opened");
+});
+
+// ---------------------------------------------------------------- focus guard
+
+test("focus guard: blocks focus on a toggle the feature just clicked", () => {
+  const box = fixture(`
+    <div class="file" data-tweaks-auto-click="${Date.now()}">
+      <button aria-label="Display the rich diff">rich</button>
+      <button aria-label="More options">menu</button>
+    </div>
+    <div class="file" data-tweaks-auto-click="${Date.now() - 5500}">
+      <button aria-label="Display the source diff">old</button>
+    </div>
+    <div class="file"><button aria-label="Display the rich diff">plain</button></div>`);
+  const [rich, menu, old, plain] = box.querySelectorAll("button");
+  document.body.focus();
+  rich.focus();
+  assert(document.activeElement !== rich, "fresh auto click: no focus");
+  menu.focus();
+  assert(document.activeElement === menu, "other buttons still take focus");
+  old.focus();
+  assert(document.activeElement === old, "after 5 seconds focus works again");
+  plain.focus();
+  assert(document.activeElement === plain, "files that were not clicked are untouched");
+  plain.blur();
+});
+
+// ---------------------------------------------------------------- rich diff by default
+
+// One file of a pull request in the classic view.
+function classicFile(path, { richActive = false, prose = false } = {}) {
+  const hash = crypto.randomUUID().replaceAll("-", "");
+  return `
+    <div id="diff-${hash}" data-tagsearch-path="${path}">
+      <div class="BtnGroup">
+        <button aria-label="Display the source diff" class="${richActive ? "" : "selected"}">src</button>
+        <button aria-label="Display the rich diff" class="${richActive ? "selected" : ""}">rich</button>
+      </div>
+      ${prose ? '<div class="prose-diff"></div>' : ""}
+    </div>`;
+}
+
+function countClicks(button) {
+  const counter = { n: 0 };
+  button.addEventListener("click", () => counter.n++);
+  return counter;
+}
+
+test("rich diff: switches Markdown files once the click takes effect", async () => {
+  feature("github-rich-diff").run();
+  const box = fixture(classicFile("docs/README.md"));
+  const rich = box.querySelector('[aria-label="Display the rich diff"]');
+  const clicks = countClicks(rich);
+  rich.addEventListener("click", () => rich.classList.add("selected"));
+  await settle(2000); // past one retry pause
+  eq(clicks.n, 1, "clicked once");
+  assert(box.firstElementChild.dataset.tweaksAutoClick, "file marked for the focus guard");
+});
+
+test("rich diff: leaves other files and files already showing rich alone", async () => {
+  const box = fixture(
+    classicFile("config.yml") +
+      classicFile("a.md", { richActive: true }) +
+      classicFile("b.md", { prose: true })
+  );
+  const counters = [...box.querySelectorAll('[aria-label="Display the rich diff"]')].map(countClicks);
+  await settle(2000);
+  eq(counters.map((c) => c.n), [0, 0, 0], "no clicks");
+});
+
+test("rich diff: retries a lost click, at most 5 times", async () => {
+  const box = fixture(classicFile("lost.md"));
+  const clicks = countClicks(box.querySelector('[aria-label="Display the rich diff"]'));
+  await settle(12000);
+  eq(clicks.n, 5, "clicks");
+});
+
+test("rich diff: works in the new view (tooltip names, path in a link)", async () => {
+  const box = fixture(`
+    <div role="region">
+      <a href="#">‎docs/guide.mdx‎</a>
+      <ul>
+        <li><button aria-labelledby="tip-src">src</button></li>
+        <li><button aria-labelledby="tip-rich" aria-pressed="false">rich</button></li>
+      </ul>
+      <span id="tip-src">Display the source diff</span>
+      <span id="tip-rich">Display the rich diff</span>
+    </div>`);
+  const rich = box.querySelector('[aria-labelledby="tip-rich"]');
+  const clicks = countClicks(rich);
+  rich.addEventListener("click", () => rich.setAttribute("aria-pressed", "true"));
+  await settle(2000);
+  eq(clicks.n, 1, "clicked once");
+});
+
+// ---------------------------------------------------------------- collapse unchanged
+
+function richDiff(inner) {
+  return `<div class="prose-diff"><article class="markdown-body">${inner}</article></div>`;
+}
+
+test("collapse: hides unchanged runs behind a bar that opens them", async () => {
+  feature("github-collapse-unchanged").run();
+  const box = fixture(
+    richDiff(`
+      <div class="expandable unchanged"><a style="display:none"></a><p>a</p><p>b</p><p>c</p></div>
+      <p class="vicinity">context</p>
+      <div class="changed"><p>edit</p></div>
+      <div class="expandable unchanged"><p>only one</p></div>
+      <div class="expandable unchanged"><a style="display:none"></a></div>`)
+  );
+  await settle();
+  const [run, single, empty] = box.querySelectorAll(".expandable");
+  const bars = [...box.querySelectorAll(".tweaks-unchanged-bar")];
+  eq(bars.map((b) => b.textContent), ["Show 3 unchanged blocks", "Show 1 unchanged block"], "bar texts");
+  eq(run.getAttribute("hidden"), "until-found", "hidden but searchable");
+  eq(empty.hasAttribute("hidden"), false, "nothing visible to hide: left alone");
+
+  bars[0].click();
+  eq(run.hidden, false, "click opens it");
+  eq(bars[0].isConnected, false, "bar removed");
+
+  single.dispatchEvent(new Event("beforematch"));
+  eq(single.hidden, false, "find in page opens it");
+  eq(bars[1].isConnected, false, "its bar removed too");
+});
+
+// ---------------------------------------------------------------- stronger colors
+
+test("contrast: solid bars and stronger colors in rich diffs", async () => {
+  feature("github-rich-diff-contrast").run();
+  const box = fixture(
+    richDiff(`<ins><p>new block</p></ins><div class="changed"><p>a <ins>word</ins></p></div>`)
+  );
+  const block = box.querySelector(".markdown-body > ins");
+  const edited = box.querySelector(".markdown-body > .changed");
+  const word = edited.querySelector("ins");
+  assert(getComputedStyle(block).boxShadow.includes("inset"), "added block gets a bar");
+  eq(getComputedStyle(block).backgroundColor, "rgba(0, 0, 0, 0)", "added block has no tint");
+  assert(getComputedStyle(edited).boxShadow.includes("inset"), "edited block gets a bar");
+  assert(getComputedStyle(word).backgroundColor !== "rgba(0, 0, 0, 0)", "changed word is tinted");
+  eq(getComputedStyle(word).textDecorationLine, "none", "no underline");
+});
+
+// ---------------------------------------------------------------- table diffs
+
+// A del + ins pair as GitHub renders a changed table.
+const HEADER = ["Service", "What it is", "Port"];
+function tablePair(oldRows, newRows, oldHeader = HEADER, newHeader = oldHeader) {
+  const table = (rows, head) => `
+    <markdown-accessiblity-table><table>
+      <thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></markdown-accessiblity-table>`;
+  return richDiff(`<del>${table(oldRows, oldHeader)}</del><ins>${table(newRows, newHeader)}</ins>`);
+}
+
+// The merged table as text: one line per row, with [-removed-] and {+added+}
+// words, and the row's class in front when it has one.
+function readMerged(box) {
+  const merged = box.querySelector(".markdown-body > div.changed table");
+  if (!merged) return null;
+  const text = (node) =>
+    [...node.childNodes]
+      .map((n) =>
+        n.nodeName === "DEL" ? `[-${n.textContent}-]` : n.nodeName === "INS" ? `{+${n.textContent}+}` : n.textContent
+      )
+      .join("")
+      .trim();
+  return [...merged.rows].map(
+    (row) => (row.className ? `${row.className}: ` : "") + [...row.cells].map(text).join(" | ")
+  );
+}
+
+test("tables: an edited cell shows only the changed words", async () => {
+  feature("github-rich-diff-tables").run();
+  const box = fixture(
+    tablePair(
+      [["<code>webapp</code>", "from the root compose file, built from your tree", "8000"], ["cache", "secrets", "8200"]],
+      [["<code>webapp</code>", "built from your working tree", "8000"], ["cache", "secrets", "8200"]]
+    )
+  );
+  await settle();
+  eq(
+    readMerged(box),
+    [
+      "Service | What it is | Port",
+      "webapp | [-from the root compose file, -]built from your {+working +}tree | 8000",
+      "cache | secrets | 8200",
+    ],
+    "merged table"
+  );
+  assert(box.querySelector(".markdown-body > del").hidden, "old table hidden");
+  assert(box.querySelector(".markdown-body > ins").hidden, "new table hidden");
+  assert(box.querySelector("div.changed code"), "inline code kept");
+});
+
+test("tables: a changed phrase is one red part and one green part", async () => {
+  const box = fixture(tablePair([["a", "keep this that here", "1"]], [["a", "keep these those here", "1"]]));
+  await settle();
+  eq(readMerged(box)[1], "a | keep [-this that -]{+these those +}here | 1", "grouped change");
+});
+
+test("tables: removed and added rows, also at the end", async () => {
+  const box = fixture(
+    tablePair(
+      [["a", "same", "1"], ["old", "gone", "2"], ["b", "same", "3"], ["tail", "gone too", "4"]],
+      [["a", "same", "1"], ["new", "here", "5"], ["b", "same", "3"]]
+    )
+  );
+  await settle();
+  eq(
+    readMerged(box),
+    [
+      "Service | What it is | Port",
+      "a | same | 1",
+      "removed: old | gone | 2",
+      "added: new | here | 5",
+      "b | same | 3",
+      "removed: tail | gone too | 4",
+    ],
+    "merged table"
+  );
+});
+
+test("tables: an edit in the header row", async () => {
+  const rows = [["a", "same", "1"]];
+  const box = fixture(tablePair(rows, rows, HEADER, ["Service", "What it does", "Port"]));
+  await settle();
+  eq(readMerged(box)[0], "Service | What it [-is-]{+does+} | Port", "header row");
+});
+
+test("tables: different column counts or nothing in common stay as GitHub shows them", async () => {
+  const box = fixture(
+    tablePair([["a", "b", "c"]], [["a", "b"]], HEADER, ["Service", "What it is"]) +
+      tablePair([["a", "b", "c"]], [["x", "y", "z"]], HEADER, ["One", "Two", "Three"])
+  );
+  await settle();
+  eq(box.querySelectorAll("div.changed").length, 0, "nothing merged");
+  eq([...box.querySelectorAll(".markdown-body > del")].map((d) => d.hidden), [false, false], "originals shown");
+});
+
+test("tables: the new table can arrive later", async () => {
+  const box = fixture(tablePair([["a", "1", "x"]], [["a", "2", "x"]]));
+  const ins = box.querySelector(".markdown-body > ins");
+  ins.remove();
+  await settle();
+  eq(readMerged(box), null, "nothing yet");
+  box.querySelector(".markdown-body > del").after(ins);
+  await settle();
+  eq(readMerged(box)?.[1], "a | [-1-]{+2+} | x", "merged once it is there");
+});
+
+test("tables: a del that is not a table is left alone", async () => {
+  const box = fixture(richDiff("<del><p>old text</p></del><ins><p>new text</p></ins>"));
+  await settle();
+  eq(box.querySelector(".markdown-body > del").hidden, false, "paragraph untouched");
+});
+
+// ---------------------------------------------------------------- runner
+
+(async () => {
+  const out = document.getElementById("results");
+  let failed = 0;
+  for (const { name, fn } of tests) {
+    try {
+      await fn();
+      out.textContent += `ok   ${name}\n`;
+    } catch (err) {
+      failed++;
+      out.textContent += `FAIL ${name}\n    ${err.message}\n`;
+    }
+  }
+  out.textContent += failed ? `\n${failed} of ${tests.length} FAILED\n` : `\nALL PASSED (${tests.length})\n`;
+  document.title = failed ? "FAIL" : "PASS";
+})();

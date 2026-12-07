@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Browser Tweaks tests</title>
+  </head>
+  <body>
+    <!-- Run with test/run.sh, or open this file in Chrome. -->
+    <pre id="results"></pre>
+
+    <!-- What the options page needs (options.js fills these). -->
+    <ul id="features"></ul>
+    <p id="status"></p>
+
+    <!-- Where the tests put their GitHub-like markup. -->
+    <div id="fixtures"></div>
+
+    <script src="chrome-stub.js"></script>
+    <script src="../src/background.js"></script>
+    <script src="../src/page/github-focus-guard.js"></script>
+    <script src="../src/core.js"></script>
+    <script src="../src/features/github-rich-diff.js"></script>
+    <script src="../src/features/github-collapse-unchanged.js"></script>
+    <script src="../src/features/github-rich-diff-contrast.js"></script>
+    <script src="../src/features/github-rich-diff-tables.js"></script>
+    <script src="../src/options/options.js"></script>
+    <script src="tests.js"></script>
+  </body>
+</html>
