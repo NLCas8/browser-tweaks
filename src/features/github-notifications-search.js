@@ -3,7 +3,7 @@
 // GitHub's notifications page can filter by repo, reason and so on, but not
 // by words in the title. This adds a bar above the list with:
 // - a search box that hides rows whose text does not hold every typed word
-// - buttons that tick the checkbox of every shown pull request that is merged
+// - buttons next to "Select all" that tick the checkbox of every shown pull request that is merged
 //   or closed, so GitHub's own bar can mark them done in one go
 //
 // ponytail: the search only covers the page you are on (GitHub shows 25 or
@@ -34,6 +34,9 @@ Tweaks.register({
         margin-bottom: 12px;
       }
       .tweaks-notif-bar input[type="search"] { flex: 1; min-width: 200px; }
+      .tweaks-notif-buttons {
+        display: inline-flex; gap: 8px; margin-left: 16px; vertical-align: middle;
+      }
       .tweaks-notif-hidden { display: none !important; }
     `);
 
@@ -88,7 +91,7 @@ Tweaks.register({
         query = search.value;
         applyFilter();
       });
-      bar.append(search, button("Select merged PRs", "merged"), button("Select closed PRs", "closed"));
+      bar.append(search);
       // Above the box that holds the list, so it sits outside GitHub's own
       // header row with the "select all" checkbox.
       const list = firstRow.closest("ul") ?? firstRow;
@@ -96,10 +99,27 @@ Tweaks.register({
       box.before(bar);
     }
 
+    // The buttons go right after GitHub's "Select all" checkbox, outside its
+    // label so a click on them does not toggle it. Without that checkbox
+    // they go in the search bar.
+    function addButtons() {
+      const group = document.createElement("span");
+      group.className = "tweaks-notif-buttons";
+      group.append(button("Select merged PRs", "merged"), button("Select closed PRs", "closed"));
+      const selectAll = document.querySelector('input[type="checkbox"][data-check-all]');
+      const spot =
+        selectAll?.closest("label") ??
+        selectAll ??
+        [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Select all");
+      if (spot) spot.after(group);
+      else document.querySelector(".tweaks-notif-bar").append(group);
+    }
+
     Tweaks.onDomChange(() => {
       const all = rows();
       if (!all.length) return;
       if (!document.querySelector(".tweaks-notif-bar")) addBar(all[0]);
+      if (!document.querySelector(".tweaks-notif-buttons")) addButtons();
       // Only classes change here, which the watcher ignores, so no loop.
       if (query) applyFilter();
     });

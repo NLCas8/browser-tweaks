@@ -426,7 +426,8 @@ function notification(id, title, icon) {
 
 test("notifications: search hides rows, buttons tick merged or closed PRs", async () => {
   feature("github-notifications-search").run();
-  const box = fixture(`<div class="Box"><ul>
+  const box = fixture(`<div class="Box"><div class="Box-header">
+    <label><input type="checkbox" data-check-all> Select all</label></div><ul>
     ${notification(1, "Add login page", "octicon-git-merge")}
     ${notification(2, "Fix login bug", "octicon-git-pull-request-closed")}
     ${notification(3, "Update readme", "octicon-git-merge")}
@@ -446,7 +447,10 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
 
   search.value = "login";
   search.dispatchEvent(new Event("input"));
-  const [merged, closed] = bar.querySelectorAll("button");
+  const label = box.querySelector("label");
+  const group = label.nextElementSibling;
+  assert(group?.classList.contains("tweaks-notif-buttons"), "buttons right after Select all");
+  const [merged, closed] = group.querySelectorAll("button");
   let changes = 0;
   box.addEventListener("change", () => changes++);
   merged.click();
@@ -455,6 +459,7 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
   closed.click();
   closed.click();
   eq(ticked(), 2, "closed added, a second click does not untick");
+  eq(label.querySelector("input").checked, false, "Select all itself untouched");
 
   search.value = "";
   search.dispatchEvent(new Event("input"));
@@ -466,6 +471,7 @@ test("notifications: new rows follow the search, and no bar without rows", async
   fixture("<ul><li>not a notification</li></ul>");
   await settle();
   eq(document.querySelectorAll(".tweaks-notif-bar").length, before, "no extra bar");
+  eq(document.querySelectorAll(".tweaks-notif-buttons").length, 1, "one set of buttons");
 
   const search = document.querySelector(".tweaks-notif-bar input");
   search.value = "readme";
