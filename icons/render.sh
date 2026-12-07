@@ -5,6 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 chrome="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
+[ -x "$chrome" ] || { echo "Chrome not found at $chrome (set CHROME)" >&2; exit 1; }
 
 cat > _render.html <<'HTML'
 <pre id="out"></pre>
@@ -26,11 +27,18 @@ cat > _render.html <<'HTML'
 HTML
 trap 'rm -f _render.html' EXIT
 
-"$chrome" --headless --disable-gpu --allow-file-access-from-files \
+written=$("$chrome" --headless --disable-gpu --allow-file-access-from-files \
   --virtual-time-budget=5000 --dump-dom "file://$PWD/_render.html" 2>/dev/null |
   sed -e 's/.*<pre id="out">//' -e 's/<\/pre>.*//' |
   while read -r n b64; do
     case "$n" in
-      16|32|48|128) printf '%s' "$b64" | base64 -d > "icon-$n.png" && echo "icon-$n.png" ;;
+      (16|32|48|128) printf '%s' "$b64" | base64 -d > "icon-$n.png" && echo "icon-$n.png" ;;
     esac
-  done
+  done)
+printf '%s\n' "$written"
+
+# A pipeline hides failures, so check the result instead.
+if [ "$(printf '%s\n' "$written" | grep -c png)" -ne 4 ]; then
+  echo "Expected 4 PNG files. Only the files listed above (if any) were redrawn." >&2
+  exit 1
+fi
