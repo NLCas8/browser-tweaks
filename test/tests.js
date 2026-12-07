@@ -57,7 +57,7 @@ test("core: loadEnabled uses defaults, and saved settings win", async () => {
   stub.saved = { features: { "github-rich-diff": false } };
   const saved = await Tweaks.loadEnabled();
   eq(saved["github-rich-diff"], false, "saved setting");
-  eq(saved["github-rich-diff-tables", "github-notifications-search"], true, "unsaved feature keeps its default");
+  eq(saved["github-rich-diff-tables"], true, "unsaved feature keeps its default");
   stub.saved = {};
 });
 
@@ -127,7 +127,7 @@ test("options: lists every feature with its setting, and saves changes", async (
   boxes[0].dispatchEvent(new Event("change"));
   await settle(20);
   eq(stub.setCalls.at(-1).features["github-rich-diff"], false, "saved the change");
-  eq(stub.setCalls.at(-1).features["github-rich-diff-tables", "github-notifications-search"], true, "saved the others too");
+  eq(stub.setCalls.at(-1).features["github-rich-diff-tables"], true, "saved the others too");
   assert(document.getElementById("status").textContent.startsWith("Saved"), "status message");
   stub.saved = {};
 });
