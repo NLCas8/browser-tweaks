@@ -22,6 +22,11 @@ icon).
 After you change the code, click the reload icon on the extension card, then
 reload the web page.
 
+## Logo
+
+The logo is [`icons/logo.svg`](icons/logo.svg). Chrome needs PNG files, so
+after changing the SVG, run `./icons/render.sh` to draw them again.
+
 ## Tests
 
 ```sh

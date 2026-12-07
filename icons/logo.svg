@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Browser Tweaks logo: two sliders, for small settings you adjust. -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#1f883d"/>
+  <g stroke="#fff" stroke-width="11" stroke-linecap="round" fill="#1f883d">
+    <line x1="28" y1="44" x2="100" y2="44"/>
+    <line x1="28" y1="84" x2="100" y2="84"/>
+    <circle cx="80" cy="44" r="13"/>
+    <circle cx="48" cy="84" r="13"/>
+  </g>
+</svg>
