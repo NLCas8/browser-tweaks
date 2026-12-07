@@ -56,3 +56,7 @@ yourself to see the results.
    options page.
 4. Add a `<script>` tag for it in [`test/test.html`](test/test.html), and
    tests for it in [`test/tests.js`](test/tests.js).
+
+## License
+
+[MIT](LICENSE).
