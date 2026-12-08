@@ -101,7 +101,8 @@ Tweaks.register({
       last = {
         row,
         undo() {
-          for (const p of undoPaths) rowButton(row, p)?.click();
+          // One after the other, so GitHub gets them in order.
+          undoPaths.forEach((p, i) => setTimeout(() => rowButton(row, p)?.click(), i * 300));
           // Shown again once GitHub has put it back.
           const wait = (tries) => {
             if (!shown(row) && tries) return setTimeout(() => wait(tries - 1), 100);
@@ -116,8 +117,11 @@ Tweaks.register({
     function readOrUnread(row) {
       const label = row.classList.contains("notification-unread") ? "Mark as read" : "Mark as unread";
       const box = row.querySelector(GitHub.ROW_CHECKBOX);
-      if (!box || !GitHub.pressBulk([box], [label])) return;
-      last = { row, undo: () => shown(row) && readOrUnread(row) };
+      if (!box) return;
+      // Undoable only once GitHub's button was really pressed.
+      GitHub.pressBulk([box], [label], (pressed) => {
+        if (pressed) last = { row, undo: () => shown(row) && readOrUnread(row) };
+      });
     }
 
     function act(key) {
@@ -125,8 +129,11 @@ Tweaks.register({
       if (mine.length) {
         // Your own selection: GitHub's bar is already there.
         const labels = { d: ["Done"], m: ["Unsubscribe"], r: ["Mark as read"] }[key];
-        GitHub.bulkButton(labels)?.click();
-        last = null;
+        const button = GitHub.bulkButton(labels);
+        if (button) {
+          button.click();
+          last = null; // ticked rows cannot be undone
+        }
         return;
       }
       if (key === "d") leave("/archive", ["/unarchive"]);
