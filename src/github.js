@@ -173,6 +173,7 @@ var GitHub = (() => {
         html.${HIDING} .js-notifications-mark-selected-actions { visibility: hidden !important; }
         html.${HIDING} .js-count-selected-text { display: none !important; }
         html.${HIDING} .js-select-all-text { display: inline !important; }
+        html.${HIDING} ${ROW_CHECKBOX}:checked { opacity: 0; }
       `);
     }
     press++; // only the latest press shows the bar again
@@ -189,6 +190,9 @@ var GitHub = (() => {
     const wait = () => {
       if (!boxes.every(handled) && Date.now() <= until) return setTimeout(wait, 100);
       for (const b of boxes) if (b.isConnected && b.checked) b.click();
+      // GitHub can draw a row again, ticked; its new box is unticked too.
+      const values = new Set(boxes.map((b) => b.value));
+      for (const b of rowBoxes()) if (values.has(b.value) && b.checked) b.click();
       if (mine === press) document.documentElement.classList.remove(HIDING);
     };
     wait();

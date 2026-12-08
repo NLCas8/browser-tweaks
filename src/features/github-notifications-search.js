@@ -39,6 +39,9 @@ Tweaks.register({
         display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap;
         margin-left: 16px; vertical-align: middle;
       }
+      /* GitHub's header is a flex row: its own bulk buttons (Done,
+         Unsubscribe, ...) stay right next to "N selected", ours come after. */
+      .Box-header > .tweaks-notif-buttons { order: 1; }
       .tweaks-notif-status {
         display: inline-flex; gap: 4px; align-items: center;
         font-size: 12px; color: var(--fgColor-muted, #8b949e);
@@ -124,7 +127,7 @@ Tweaks.register({
       if (!started) flash("Untick your selected rows first", "warning");
     }
 
-    // The buttons go right after GitHub's "Select all" checkbox, outside its
+    // The buttons go after GitHub's "Select all" checkbox (shown after its bulk buttons), outside its
     // label so a click on them does not toggle it. Without that checkbox
     // they go above the list.
     function addButtons(firstRow) {
@@ -157,12 +160,6 @@ Tweaks.register({
       const all = rows();
       if (!all.length) return;
       if (!document.querySelector(".tweaks-notif-buttons")) addButtons(all[0]);
-      // Tell that plain words filter this page.
-      const box = document.querySelector(SEARCH);
-      if (box && !box.dataset.tweaksHint) {
-        box.dataset.tweaksHint = "1";
-        box.placeholder = "Search notifications, plain words filter this page";
-      }
       // Only classes change here, which the watcher ignores, so no loop.
       applyFilter();
     });
