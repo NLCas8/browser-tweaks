@@ -65,7 +65,10 @@ Tweaks.register({
       const old = list();
       // You may have started something while the page loaded.
       if (!fresh || !old || inYourWay()) return false;
-      old.replaceChildren(...[...fresh.childNodes].map((n) => document.adoptNode(n)));
+      // Our own parts in the list, such as the search bar, stay where they
+      // are, so they do not flicker or lose what you typed.
+      const ours = [...old.children].filter((el) => [...el.classList].some((c) => c.startsWith("tweaks-")));
+      old.replaceChildren(...ours, ...[...fresh.childNodes].map((n) => document.adoptNode(n)));
       for (const part of PARTS) {
         const now = document.querySelector(part);
         const next = doc.querySelector(part);
@@ -92,6 +95,8 @@ Tweaks.register({
         console.warn("[Browser Tweaks] could not load new notifications:", err);
       } finally {
         loading = false;
+        // A check that came while loading stopped without a new timer.
+        if (!timer && noticeShown()) timer = setTimeout(check, RETRY_MS);
       }
     }
 

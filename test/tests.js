@@ -982,6 +982,9 @@ test("auto refresh: loads new notifications into the list without a reload", asy
     return { ok: true, text: async () => `<html><head><title>3 Notifications</title></head><body>${page([3, 2, 1], false)}</body></html>` };
   };
   const box = fixture(page([2, 1], false));
+  const bar = document.createElement("div");
+  bar.className = "tweaks-test-bar"; // like the search bar, which sits in the list container
+  box.querySelector(".js-navigation-container").prepend(bar);
   let reloads = 0;
   const rowIds = () => [...box.querySelectorAll(".js-navigation-container li input")].map((b) => b.value);
   const showNotice = () => {
@@ -1009,6 +1012,7 @@ test("auto refresh: loads new notifications into the list without a reload", asy
     await settle(3300);
     eq(fetched, [location.href], "fetched this page once");
     eq(rowIds(), ["3", "2", "1"], "the new notification is in the list");
+    assert(box.querySelector(".js-navigation-container").firstElementChild === bar, "our own bar is kept, at the top");
     eq(box.querySelector(".notification-recent-alerts a"), null, "the notice is gone");
     eq(box.querySelector(".js-notification-inboxes").textContent, "Inbox 3", "sidebar counts updated");
     eq(document.title, "3 Notifications", "title updated");
