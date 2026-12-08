@@ -566,6 +566,7 @@ test("what's new: shows the last events before the update, not mine", async () =
       body: [{ event: "merged", actor: { login: "ann" }, created_at: at(-5) }],
     },
     "/repos/a/b/pulls/7/comments*": { body: [] },
+    "/repos/a/b/issues/8/timeline?per_page=100": { body: [] },
     "/repos/a/b/issues/6/timeline?per_page=100": {
       body: [
         { event: "assigned", actor: { login: "ann" }, assignee: { login: "ann" }, created_at: at(-7) },
@@ -579,9 +580,10 @@ test("what's new: shows the last events before the update, not mine", async () =
   const box = fixture(`<ul>
     ${notificationRow("a/b", 5, at(0))}
     ${notificationRow("a/b", 6, at(0), { kind: "issues" })}
-    ${notificationRow("a/b", 7, at(0), { unread: false })}</ul>`);
+    ${notificationRow("a/b", 7, at(0), { unread: false })}
+    ${notificationRow("a/b", 8, at(0), { kind: "issues" })}</ul>`);
   await settle();
-  const [pull, issue, read] = box.querySelectorAll("li.notifications-list-item");
+  const [pull, issue, read, quiet] = box.querySelectorAll("li.notifications-list-item");
   eq(
     activity(pull),
     ["Cas pushed a commit: fix: the thing", "alice requested changes: Oversaw some", "robin commented on code (mentions you): @me what about this?"],
@@ -589,6 +591,10 @@ test("what's new: shows the last events before the update, not mine", async () =
   );
   eq(activity(issue), ["ann assigned themselves", "ann mentioned it in another issue or pull request", "ann closed it"], "issues work too, in plain words");
   eq(activity(read), ["ann merged it"], "read rows too");
+  const first = pull.querySelector(".tweaks-activity li");
+  eq(first.title, first.textContent, "the full text is in the tooltip");
+  assert(quiet.querySelector(".tweaks-activity"), "an empty list stays, so the title keeps its width");
+  eq(activity(quiet), [], "with nothing in it");
   assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
   assert(!calls.some((c) => c.path.startsWith("/repos/a/b/pulls/6")), "no code comments for issues");
 

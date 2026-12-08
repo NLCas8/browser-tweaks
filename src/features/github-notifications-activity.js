@@ -13,9 +13,12 @@
 // shows the last SHOW events up to the time the row was updated, which is
 // usually what made it unread, but can miss older ones if a lot happened.
 //
-// Markup: rows are found through their checkbox (see the search feature).
+// Markup: rows are found through their checkbox (see src/github.js).
 // Each row has a link to the pull request or issue, and a <relative-time>
-// with the time it was updated.
+// with the time it was updated. The list goes right after the link, in the
+// same flex row. GitHub's right column (avatars, reason, time) is the
+// ".flex-md-row-reverse" element next to that row; the styles below give it
+// a fixed width.
 
 Tweaks.register({
   id: "github-notifications-activity",
@@ -33,12 +36,23 @@ Tweaks.register({
     const token = await GitHub.token();
     if (!token) return;
 
+    // On wide screens the list is a column of its own between the title and
+    // GitHub's right column (avatars, reason, time). Both get a fixed width,
+    // so every list starts at the same place, and loading a list does not
+    // change the width of the title. Each event is one line (the full text
+    // is in its tooltip), so three lines fit in a row's normal height and
+    // rows do not grow, which would make the page jump while lists load.
     Tweaks.addStyle(`
       .tweaks-activity {
         list-style: none; margin: 4px 0 0; padding: 0;
-        font-size: 12px; color: var(--fgColor-muted, #8b949e);
+        font-size: 12px; line-height: 18px; color: var(--fgColor-muted, #8b949e);
       }
       .tweaks-activity strong { color: var(--fgColor-default, inherit); }
+      @media (min-width: 768px) {
+        .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 auto; min-width: 360px; }
+        .tweaks-activity { flex: 0 0 38%; min-width: 0; align-self: center; margin: 0; padding-left: 16px; }
+        .tweaks-activity li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      }
     `);
 
     const api = (path) => GitHub.api(path, token);
@@ -175,12 +189,14 @@ Tweaks.register({
           const name = document.createElement("strong");
           name.textContent = who;
           li.append(name, ` ${text}`);
+          li.title = li.textContent;
           list.append(li);
         }
-        if (!items.length) list.remove();
+        // An empty list stays, so the title keeps its width.
       } catch (err) {
         const li = document.createElement("li");
         li.textContent = `Could not load what's new (${err.message}). Check the token on the extension's options page.`;
+        li.title = li.textContent;
         list.append(li);
       }
     }
