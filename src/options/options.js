@@ -1,8 +1,7 @@
-// Builds the list of features with a checkbox each, and saves changes.
-// Also saves the GitHub token, in local storage so it is not synced.
+// Lists every feature with a checkbox, in the section it names, and saves
+// changes. Also saves the GitHub token, in local storage so it is not synced.
 
 (async () => {
-  const list = document.getElementById("features");
   const status = document.getElementById("status");
   const enabled = await Tweaks.loadEnabled();
 
@@ -25,7 +24,16 @@
     label.append(name, desc);
 
     li.append(box, label);
-    list.append(li);
+    listFor(feature).append(li);
+  }
+
+  // The list for the feature's section, or "Other" if there is none.
+  function listFor(feature) {
+    const list = feature.section && document.querySelector(`ul[data-section="${CSS.escape(feature.section)}"]`);
+    if (list) return list;
+    const other = document.getElementById("other");
+    other.hidden = false;
+    return other.querySelector("ul");
   }
 
   async function save() {

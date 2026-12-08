@@ -20,9 +20,10 @@
 
 Tweaks.register({
   id: "github-notifications-activity",
-  name: "GitHub: what's new in notifications",
+  name: "What's new",
+  section: "github-notifications",
   description:
-    "Under each unread notification, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token (see below).",
+    "Under each unread notification, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token, saved below.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   async run() {
@@ -46,15 +47,29 @@ Tweaks.register({
     // No extension permission is needed for api.github.com: github.com pages
     // may call it, and it allows requests from any site. If either changes,
     // rows show the "Could not load" message.
+    //
+    // At most MAX_REQUESTS run at once. A page with many unread rows would
+    // otherwise send a burst of calls, which can trip GitHub's secondary
+    // rate limit (403).
+    const MAX_REQUESTS = 4;
+    let running = 0;
+    const waiting = [];
     async function api(path) {
       const url = path.startsWith("http") ? path : API + path;
       // The token goes to GitHub's API only, also when a next page link says otherwise.
       if (!url.startsWith(`${API}/`)) throw new Error("a link outside GitHub's API");
-      const res = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
-      });
-      if (!res.ok) throw new Error(`GitHub said ${res.status}`);
-      return { data: await res.json(), link: res.headers.get("link") ?? "" };
+      if (running >= MAX_REQUESTS) await new Promise((resolve) => waiting.push(resolve));
+      running++;
+      try {
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+        });
+        if (!res.ok) throw new Error(`GitHub said ${res.status}`);
+        return { data: await res.json(), link: res.headers.get("link") ?? "" };
+      } finally {
+        running--;
+        waiting.shift()?.();
+      }
     }
 
     let me = null;

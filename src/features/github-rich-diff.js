@@ -25,7 +25,8 @@
 
 Tweaks.register({
   id: "github-rich-diff",
-  name: "GitHub: rich diff by default",
+  name: "Open the rich diff by default",
+  section: "github-diffs",
   description:
     "Shows the rendered (rich) diff instead of the source diff for Markdown and other prose files in pull requests and commits.",
   matches: (url) => url.hostname === "github.com",

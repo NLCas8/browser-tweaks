@@ -43,6 +43,7 @@ test("core: every feature is registered with all its fields", () => {
   );
   for (const f of Tweaks.features) {
     assert(f.name && f.description, `${f.id} has a name and description`);
+    assert(document.querySelector(`ul[data-section="${f.section}"]`), `${f.id} names a known section`);
     assert(typeof f.run === "function", `${f.id} has run()`);
     assert(f.matches(new URL("https://github.com/a/b/pull/1")), `${f.id} matches github.com`);
     assert(!f.matches(new URL("https://example.com/")), `${f.id} skips other sites`);
@@ -117,11 +118,16 @@ test("main: runs only enabled features that match, and survives errors", async (
 
 test("options: lists every feature with its setting, and saves changes", async () => {
   await settle(20); // options.js loads the settings first
-  const boxes = [...document.querySelectorAll("#features input[type=checkbox]")];
+  const boxes = [...document.querySelectorAll(".features input[type=checkbox]")];
   eq(boxes.map((b) => b.id), Tweaks.features.map((f) => `feature-${f.id}`), "one checkbox per feature");
   eq(boxes.map((b) => b.checked), Tweaks.features.map((f) => f.defaultOn), "checked when on");
   const label = document.querySelector('label[for="feature-github-rich-diff-tables"]');
   assert(label.textContent.includes("cell by cell"), "label shows the name");
+  for (const f of Tweaks.features) {
+    const list = document.getElementById(`feature-${f.id}`).closest("ul");
+    eq(list.dataset.section, f.section, `${f.id} is in its own section`);
+  }
+  assert(document.getElementById("other").hidden, "no Other section when every feature has one");
 
   boxes[0].checked = false;
   boxes[0].dispatchEvent(new Event("change"));
@@ -636,6 +642,30 @@ test("what's new: an API error says to check the token", async () => {
   await settle();
   const text = activity(box.querySelector("li")).join();
   assert(text.includes("401") && text.includes("options page"), `error shown: ${text}`);
+  stub.local = {};
+});
+
+test("what's new: at most four API calls run at once", async () => {
+  fakeGitHub({ "/user": { body: { login: "me" } }, "/repos/*": { body: [] } });
+  const fakeFetch = window.fetch;
+  let running = 0;
+  let most = 0;
+  let total = 0;
+  window.fetch = async (...args) => {
+    running++;
+    total++;
+    most = Math.max(most, running);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    running--;
+    return fakeFetch(...args);
+  };
+  stub.local = { githubToken: "tok" };
+  await feature("github-notifications-activity").run();
+  const rows = Array.from({ length: 10 }, (_, i) => notificationRow("a/f", i + 1, at(0))).join("");
+  fixture(`<ul>${rows}</ul>`);
+  await settle(500);
+  assert(total > 10, `many calls made (${total})`);
+  eq(most, 4, "most calls at once");
   stub.local = {};
 });
 

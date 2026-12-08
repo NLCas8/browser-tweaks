@@ -25,7 +25,8 @@
 
 Tweaks.register({
   id: "github-rich-diff-tables",
-  name: "GitHub: cell by cell table diffs",
+  name: "Show table changes cell by cell",
+  section: "github-diffs",
   description:
     "Shows a changed table in a rich diff as one table with only the changed cells marked, instead of the whole old table and the whole new table.",
   matches: (url) => url.hostname === "github.com",
