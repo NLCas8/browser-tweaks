@@ -1122,7 +1122,8 @@ test("columns: a heading over each column, before the first group", async () => 
         <ul class="tweaks-activity" style="flex: 0 0 300px"><li>bob commented</li></ul></div>
       <div class="flex-md-row-reverse" style="display: flex; flex-direction: row-reverse; width: 300px">
         <p class="note" style="margin: 0; width: 100px">yesterday</p>
-        <div class="AvatarStack" style="width: 60px">x</div>
+        <div class="AvatarStack" style="width: 70px">x</div>
+        <span class="tweaks-author" style="flex: 0 0 44px">a</span>
         <span class="tweaks-status">Waiting on others</span></div>
     </div></li></ul></div></div>`);
   feature("github-notifications-columns").run();
@@ -1130,16 +1131,20 @@ test("columns: a heading over each column, before the first group", async () => 
   const header = box.querySelector(".tweaks-notif-columns");
   assert(header && header.nextElementSibling === box.querySelector(".js-notifications-group"), "right before the first group");
   const spans = [...header.children];
-  eq(spans.map((s) => s.textContent), ["Notification", "What's new", "Status", "People", "Updated"], "the five headings");
+  eq(spans.map((s) => s.textContent), ["Notification", "What's new", "Status", "Author", "People", "Updated"], "the six headings");
   const rect = (el) => el.getBoundingClientRect();
   const near = (a, b) => Math.abs(a - b) < 1;
   const q = (sel) => rect(box.querySelector(sel));
+  const middle = (r) => (r.left + r.right) / 2;
   assert(near(rect(spans[0]).left, q("a.notification-list-item-link").left), "Notification lines up with the title");
   assert(near(rect(spans[1]).left, q(".tweaks-activity").left), "What's new lines up with the list");
-  assert(near(rect(spans[2]).right, q(".AvatarStack").left), "Status ends where the avatars start");
-  const avatars = q(".AvatarStack");
-  assert(near((rect(spans[3]).left + rect(spans[3]).right) / 2, (avatars.left + avatars.right) / 2), "People is centered over the avatars");
-  assert(near(rect(spans[4]).right, q(".flex-md-row-reverse").right), "Updated ends where the time ends");
+  // The Author heading is about as wide as its cell, so Status keeps a small gap to it.
+  const statusEnd = rect(spans[2]).right;
+  assert(statusEnd <= q(".tweaks-author").left + 0.5 && statusEnd >= q(".tweaks-author").left - 9, "Status ends at (or just before) the author");
+  assert(near(middle(rect(spans[3])), middle(q(".tweaks-author"))), "Author is centered over the author");
+  assert(near(middle(rect(spans[4])), middle(q(".AvatarStack"))), "People is centered over the avatars");
+  assert(near(rect(spans[5]).right, q(".flex-md-row-reverse").right), "Updated ends where the time ends");
+  for (let i = 2; i < 5; i++) assert(rect(spans[i]).right <= rect(spans[i + 1]).left, `${spans[i].textContent} does not touch the next heading`);
 
   // A width change without new elements, as when the status hides GitHub's reason.
   // The size watcher only reports when the browser draws a frame, which the
@@ -1149,11 +1154,23 @@ test("columns: a heading over each column, before the first group", async () => 
   await settle(100);
   assert(near(rect(spans[0]).left, q("a.notification-list-item-link").left), "still over the title");
   assert(near(rect(spans[1]).left, q(".tweaks-activity").left), "What's new follows its column");
-  assert(near(rect(spans[3]).left + rect(spans[3]).width / 2, q(".AvatarStack").left + q(".AvatarStack").width / 2), "People follows the avatars");
+  assert(near(middle(rect(spans[4])), middle(q(".AvatarStack"))), "People follows the avatars");
 
   box.querySelector(".tweaks-activity").remove();
   await settle();
   assert(spans[1].hidden, "no What's new list: no heading for it");
+
+  // Without the author column (no token), Status ends at the avatars again.
+  box.querySelector(".tweaks-author").remove();
+  await settle();
+  assert(spans[3].hidden, "no author column: no heading for it");
+  assert(near(rect(spans[2]).right, q(".AvatarStack").left), "Status ends where the avatars start");
+
+  // A narrow avatar stack: the headings move apart instead of overlapping.
+  box.querySelector(".AvatarStack").style.width = "20px";
+  box.querySelector(".AvatarStack").insertAdjacentHTML("afterend", '<span class="tweaks-author" style="flex: 0 0 44px">a</span>');
+  await settle();
+  for (let i = 2; i < 5; i++) assert(rect(spans[i]).right <= rect(spans[i + 1]).left - 7, `${spans[i].textContent} keeps a gap to the next heading`);
   document.getElementById("fixtures").innerHTML = "";
 });
 
