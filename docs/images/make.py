@@ -39,12 +39,23 @@ def icon(name, cls):
     path = ICONS[name]["heights"]["16"]["path"]
     return f'<svg class="octicon octicon-{name} {cls}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">{path}</svg>'
 
-COLORS = {"ann": "#8957e5", "bob": "#1f6feb", "kim": "#d29922", "lee": "#2da44e", "me": "#db61a2", "raj": "#e5534b"}
+LOGINS = ["ann", "bob", "kim", "lee", "me", "raj"]
 
 def avatar(login):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="{COLORS[login]}"/>'
-           f'<text x="24" y="31" font-family="Arial" font-size="20" font-weight="bold" fill="white" text-anchor="middle">{login[0].upper()}</text></svg>')
-    import base64
+    """A GitHub-style default avatar (an identicon): a 5 by 5 pattern,
+    mirrored, in one color per person."""
+    import base64, colorsys, hashlib
+    h = hashlib.sha256(login.encode()).digest()
+    hue = {"ann": 280, "bob": 205, "kim": 25, "lee": 140, "me": 330, "raj": 0}.get(login, h[0] * 360 / 255)
+    r, g, b = colorsys.hls_to_rgb(hue / 360, 0.6, 0.55)
+    color = f"#{int(r * 255):02x}{int(g * 255):02x}{int(b * 255):02x}"
+    cells = []
+    for col in range(3):
+        for row in range(5):
+            if (h[3 + col * 5 + row] % 2) == 0:
+                for c in {col, 4 - col}:
+                    cells.append(f'<rect x="{35 + c * 70}" y="{35 + row * 70}" width="70" height="70" fill="{color}"/>')
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><rect width="420" height="420" fill="#f0f0f0"/>{"".join(cells)}</svg>'
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 # The rows: (number, kind, state icon, title, reason, unread, minutes ago, people)
@@ -110,7 +121,7 @@ def page(after):
             "github-notifications-search.js", "github-notifications-activity.js", "github-notifications-status.js",
             "github-notifications-author.js", "github-notifications-columns.js", "github-notifications-priority-sort.js",
             "github-notifications-hotkeys.js"]]
-        avatars = {p: avatar(p) for p in COLORS}
+        avatars = {p: avatar(p) for p in LOGINS}
         scripts = f'<script>window.DEMO_AVATARS = {json.dumps(avatars)};</script>'
         scripts += "".join(f'<script src="{ROOT / f}"></script>' for f in files)
         scripts += f'<script src="{HERE / "fake-api.js"}"></script>'

@@ -76,6 +76,10 @@ Cmd, Ctrl or Alt held. GitHub's own keys keep working.
 GitHub can show a changed Markdown file as the source diff (raw text, line
 by line) or as the rich diff (rendered, as it looks on the page).
 
+| Before | After |
+|---|---|
+| ![A changed README as GitHub shows it: the source diff, with one long table row changed](../images/rich-diff-before.png) | ![The same change with Browser Tweaks: the rich diff, unchanged parts folded away, and only the changed words in the table row marked](../images/rich-diff-after.png) |
+
 | Tweak | What it does |
 |---|---|
 | Open the rich diff by default | Shows the rich diff for Markdown and other prose files. Other files keep the normal diff. If you switch a file back to source, it stays that way. |

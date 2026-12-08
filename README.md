@@ -6,7 +6,7 @@ notifications inbox into a list you can work through quickly.
 
 ![The GitHub notifications inbox with Browser Tweaks: a status label, what's new, the author and column headings on each row](docs/images/notifications-after.png)
 
-*The notifications inbox with Browser Tweaks. See [before and after](docs/reference/features.md#notifications).*
+*The notifications inbox with Browser Tweaks. See before and after for [notifications](docs/reference/features.md#notifications) and [Markdown diffs](docs/reference/features.md#markdown-diffs-in-pull-requests-and-commits).*
 
 ## Features
 
