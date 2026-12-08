@@ -3,7 +3,7 @@
 // GitHub shows why you follow a notification ("review requested"), which
 // stays the same long after you reviewed. This replaces it with one label
 // that says what the notification needs from you now, such as "Re-review
-// requested", "Reply to you" or "Waiting on others". GitHub's own reason
+// requested", "New reply to you" or "Waiting on others". GitHub's own reason
 // stays in the label's tooltip. When nothing below applies, GitHub's reason
 // is left as it is.
 //
@@ -11,11 +11,11 @@
 //   Merged, Closed                 nothing to do (grey)
 //   Review requested               you are a requested reviewer, not reviewed yet (red)
 //   Re-review requested            requested again after you reviewed (red)
-//   Team review requested          a team of yours is requested, you did not review (red)
 //   Changes requested              your pull request, no commits since (red)
 //   Mentioned you                  an @mention after your last action (red)
-//   Reply to you                   a comment in a thread you commented in (red)
+//   New reply to you               a comment in a thread you commented in (red)
 //   Assigned to you                you did nothing on it since (red)
+//   Team review requested          a team of yours is requested, you did not review (amber)
 //   Ready to merge                 your pull request, approved, no conflicts (green)
 //   Merge conflict                 your pull request (amber)
 //   N new commits                  since your last action, not your own pull request (amber)
@@ -70,14 +70,11 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
     return { label: myReviews.length ? "Re-review requested" : "Review requested", kind: "danger" };
   }
 
-  // A team review request reached you, and you have not reviewed since.
+  // Team review requests that reached you (used further down).
   const viaTeam = /review requested/i.test(reason);
   const teamAsks = events.filter((e) => e.event === "review_requested" && e.requested_team);
   const stillAsked = new Set((details.requested_teams ?? []).map((t) => t.slug));
   const lastTeamAsk = Math.max(0, ...teamAsks.filter((e) => stillAsked.has(e.requested_team.slug)).map(timeOf));
-  if (viaTeam && lastTeamAsk && !myReviews.some((e) => timeOf(e) > lastTeamAsk)) {
-    return { label: "Team review requested", kind: "danger" };
-  }
 
   // The current verdict of each other reviewer: their last approval,
   // request for changes or dismissal.
@@ -110,7 +107,7 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
     ...othersCode.filter((c) => myThreads.has(threadOf(c)) && timeOf(c) > lastMine),
   ];
   if (replies.length) {
-    return { label: replies.length === 1 ? "Reply to you" : `${replies.length} replies to you`, kind: "danger" };
+    return { label: replies.length === 1 ? "New reply to you" : `${replies.length} new replies to you`, kind: "danger" };
   }
 
   // 6: assigned to you, and you did nothing since.
@@ -120,6 +117,12 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
       ...events.filter((e) => e.event === "assigned" && e.assignee?.login === me).map(timeOf)
     );
     if (lastMine <= assigned) return { label: "Assigned to you", kind: "danger" };
+  }
+
+  // A team of yours is asked, and you have not reviewed since. Below the
+  // red labels, since it is amber.
+  if (viaTeam && lastTeamAsk && !myReviews.some((e) => timeOf(e) > lastTeamAsk)) {
+    return { label: "Team review requested", kind: "attention" };
   }
 
   if (isPull && isAuthor) {
@@ -166,7 +169,7 @@ Tweaks.register({
   name: "Status instead of reason",
   section: "github-notifications",
   description:
-    'Replaces GitHub\'s reason (such as "review requested") with what the notification needs from you now, such as "Re-review requested", "Reply to you" or "Waiting on others". Needs the GitHub token, saved below.',
+    'Replaces GitHub\'s reason (such as "review requested") with what the notification needs from you now, such as "Re-review requested", "New reply to you" or "Waiting on others". Needs the GitHub token, saved below.',
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   status: notificationStatus,

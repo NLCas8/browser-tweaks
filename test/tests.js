@@ -941,8 +941,8 @@ test("status: picks the most urgent label", () => {
     ["changes requested, but I pushed since", { details: pr({ user: { login: "me" } }), events: [ev.reviewed("bob", "changes_requested", -90), ev.committed(-10)] }, null],
     ["mentioned after my last action", { details: pr(), events: [ev.commented("me", -90), ev.mentioned("me", -10)] }, "Mentioned you"],
     ["mention I already answered", { details: pr(), events: [ev.mentioned("me", -90), ev.commented("me", -10)] }, "Waiting on others"],
-    ["reply in the conversation", { details: pr(), events: [ev.commented("me", -90), ev.commented("bob", -10)] }, "Reply to you"],
-    ["two replies in my code thread", { details: pr(), events: [ev.labeled("me", -95)], comments: [code(1, "me", -90), code(2, "bob", -20, 1), code(3, "ann", -10, 1)] }, "2 replies to you"],
+    ["reply in the conversation", { details: pr(), events: [ev.commented("me", -90), ev.commented("bob", -10)] }, "New reply to you"],
+    ["two replies in my code thread", { details: pr(), events: [ev.labeled("me", -95)], comments: [code(1, "me", -90), code(2, "bob", -20, 1), code(3, "ann", -10, 1)] }, "2 new replies to you"],
     ["assigned and not acted since", { details: pr({ assignees: [{ login: "me" }] }), events: [ev.commented("me", -90), ev.assigned("me", -10)] }, "Assigned to you"],
     ["ready to merge", { details: pr({ user: { login: "me" }, mergeable: true }), events: [ev.committed(-90), ev.reviewed("bob", "approved", -10)] }, "Ready to merge"],
     ["approved, but someone else wants changes", { details: pr({ user: { login: "me" }, mergeable: true }), events: [ev.committed(-90), ev.reviewed("ann", "changes_requested", -50), ev.committed(-40), ev.reviewed("bob", "approved", -10)] }, null],
@@ -955,6 +955,7 @@ test("status: picks the most urgent label", () => {
     ["draft", { details: pr({ draft: true }), events: [ev.commented("bob", -10)] }, "Draft"],
     ["nothing to say keeps GitHub's reason", { details: pr(), events: [ev.commented("bob", -10)] }, null],
     ["team review requested", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, "Team review requested"],
+    ["a mention wins over a team review request", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50), ev.mentioned("me", -10)] }, "Mentioned you"],
     ["team requested, but not my team", { reason: "subscribed", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, null],
     ["team requested again after my review", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -90), ev.reviewed("me", "approved", -50), teamAsk("t", -10)] }, "Team review requested"],
     ["a review from before the team was asked does not count", { reason: "review requested", details: pr(), events: [ev.reviewed("bob", "approved", -90), teamAsk("t", -50)] }, null],
@@ -965,6 +966,7 @@ test("status: picks the most urgent label", () => {
     eq(got?.label ?? null, want, name);
   }
   eq(status({ me: "me", isPull: true, events: [], details: pr({ requested_reviewers: [{ login: "me" }] }) }).kind, "danger", "red when it waits on you");
+  eq(status({ me: "me", isPull: true, events: [teamAsk("t", -50)], reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }) }).kind, "attention", "amber for a team review request");
 });
 
 test("status: replaces GitHub's reason, which stays in the tooltip", async () => {
