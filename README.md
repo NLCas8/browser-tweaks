@@ -35,6 +35,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 | Status instead of reason | Replaces GitHub's reason on the right (such as "review requested") with one colored label that says what the notification needs from you now. Red: Review requested, Re-review requested, Team review requested, Changes requested, Mentioned you, Reply to you, Assigned to you. Green: Ready to merge. Amber: Merge conflict, new commits or new comments since your last action. Grey: Waiting on others, "Reviewed by" someone else when your team was asked, Merged, Closed, Draft. GitHub's reason stays in the label's tooltip, and shows as before when none of these apply. Needs the GitHub token. |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" action (in the "..." menu of the bar GitHub shows for ticked rows). It waits while you have rows ticked yourself. |
 | Mark Dependabot pull requests as done | Marks notifications for pull requests opened by Dependabot as done with GitHub's own "Done" button, so they leave your inbox (you can still find them under Done). Read and unread rows both count, whatever the title. It waits while you have rows ticked yourself. **Off by default.** Needs the GitHub token, to look up who opened each pull request. |
+| Load new notifications automatically | When a new notification arrives, GitHub shows "1 new notification", and clicking it reloads the whole page. Instead, this loads the page in the background and swaps in only the notification list, the sidebar counts and the tab title, so your scroll position and search stay. It waits while you have rows ticked, are typing in a field, or have the mouse over the list, and loads at most once every 30 seconds. |
 
 ## Install
 
@@ -89,7 +90,7 @@ own.
 
 Each tweak is a "feature" file in [`src/features/`](src/features/) that
 registers itself with [`src/core.js`](src/core.js). The GitHub features
-share [`src/github.js`](src/github.js) for API calls (at most four at once)
+share [`src/github.js`](src/github.js) for API calls (at most eight at once)
 and for ticking notification rows and pressing GitHub's bulk buttons.
 [`src/main.js`](src/main.js) runs the ones that are on. Features watch the
 page for changes, because GitHub swaps content without a full reload.

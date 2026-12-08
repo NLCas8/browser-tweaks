@@ -21,8 +21,9 @@ var GitHub = (() => {
   //
   // At most MAX_REQUESTS run at once, for all features together. A page with
   // many rows would otherwise send a burst of calls, which can trip GitHub's
-  // secondary rate limit (403).
-  const MAX_REQUESTS = 4;
+  // secondary rate limit (403). GitHub allows far more at once (100), but
+  // there is no need to come close.
+  const MAX_REQUESTS = 8;
   let running = 0;
   const waiting = [];
   async function api(path, auth) {

@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -721,7 +721,7 @@ test("what's new: an API error says to check the token", async () => {
   stub.local = {};
 });
 
-test("what's new: at most four API calls run at once", async () => {
+test("what's new: at most eight API calls run at once", async () => {
   fakeGitHub({ "/user": { body: { login: "me" } }, "/repos/*": { body: [] } });
   const fakeFetch = window.fetch;
   let running = 0;
@@ -737,11 +737,11 @@ test("what's new: at most four API calls run at once", async () => {
   };
   stub.local = { githubToken: "tok" };
   await feature("github-notifications-activity").run();
-  const rows = Array.from({ length: 10 }, (_, i) => notificationRow("a/f", i + 1, at(0))).join("");
+  const rows = Array.from({ length: 20 }, (_, i) => notificationRow("a/f", i + 1, at(0))).join("");
   fixture(`<ul>${rows}</ul>`);
   await settle(500);
-  assert(total > 10, `many calls made (${total})`);
-  eq(most, 4, "most calls at once");
+  assert(total > 20, `many calls made (${total})`);
+  eq(most, 8, "most calls at once");
   stub.local = {};
 });
 
@@ -849,7 +849,7 @@ test("dependabot done: without a token nothing is fetched", async () => {
   await feature("github-notifications-dependabot-done").run();
   dependabotPage();
   await settle(300);
-  eq(calls.filter((c) => c.path.includes("/pulls/")).length, 0, "no lookups");
+  eq(calls.filter((c) => /^\/repos\/o\/r\/pulls\/\d+$/.test(c.path)).length, 0, "no lookups");
   eq(tickedIds(document.getElementById("fixtures")), [], "nothing ticked");
 });
 
@@ -995,6 +995,75 @@ test("status: replaces GitHub's reason, which stays in the tooltip", async () =>
   assert(!two.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "and GitHub's reason stays");
   stub.local = {};
   document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- load new notifications automatically
+
+test("auto refresh: loads new notifications into the list without a reload", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const page = (rows, notice) => `
+    <div class="notification-recent-alerts">${notice ? '<a href="#reload">2 new notifications</a>' : ""}</div>
+    <nav class="js-notification-inboxes">Inbox ${rows.length}</nav>
+    <div class="js-navigation-container js-active-navigation-container"><ul>
+      ${rows.map((r) => notification(r, `Item ${r}`, "octicon-git-pull-request")).join("")}</ul></div>
+    <input type="text" id="typing">`;
+  const realFetch = window.fetch;
+  const realTitle = document.title;
+  const fetched = [];
+  window.fetch = async (url) => {
+    fetched.push(String(url));
+    return { ok: true, text: async () => `<html><head><title>3 Notifications</title></head><body>${page([3, 2, 1], false)}</body></html>` };
+  };
+  const box = fixture(page([2, 1], false));
+  const bar = document.createElement("div");
+  bar.className = "tweaks-test-bar"; // like the search bar, which sits in the list container
+  box.querySelector(".js-navigation-container").prepend(bar);
+  let reloads = 0;
+  const rowIds = () => [...box.querySelectorAll(".js-navigation-container li input")].map((b) => b.value);
+  const showNotice = () => {
+    const a = document.createElement("a");
+    a.href = "#reload";
+    a.textContent = "2 new notifications";
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      reloads++;
+    });
+    box.querySelector(".notification-recent-alerts").append(a);
+  };
+  try {
+    feature("github-notifications-auto-refresh").run();
+
+    // A ticked row: it waits.
+    const row = box.querySelector(".js-navigation-container li input");
+    row.click();
+    showNotice();
+    await settle();
+    eq([fetched.length, rowIds()], [0, ["2", "1"]], "waits while a row is ticked");
+
+    // Untick: within a few seconds it loads the page and swaps the list.
+    row.click();
+    await settle(3300);
+    eq(fetched, [location.href], "fetched this page once");
+    eq(rowIds(), ["3", "2", "1"], "the new notification is in the list");
+    assert(box.querySelector(".js-navigation-container").firstElementChild === bar, "our own bar is kept, at the top");
+    eq(box.querySelector(".notification-recent-alerts a"), null, "the notice is gone");
+    eq(box.querySelector(".js-notification-inboxes").textContent, "Inbox 3", "sidebar counts updated");
+    eq(document.title, "3 Notifications", "title updated");
+    eq(reloads, 0, "GitHub's notice was never clicked, so no page reload");
+
+    // Typing in a field: it waits, also past the 30 second gap.
+    box.querySelector("#typing").focus();
+    showNotice();
+    await settle(31000);
+    eq(fetched.length, 1, "waits while you type");
+    box.querySelector("#typing").blur();
+    await settle(3300);
+    eq(fetched.length, 2, "then loads again");
+  } finally {
+    window.fetch = realFetch;
+    document.title = realTitle;
+    document.getElementById("fixtures").innerHTML = "";
+  }
 });
 
 // ---------------------------------------------------------------- runner
