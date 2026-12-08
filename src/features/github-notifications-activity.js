@@ -2,8 +2,8 @@
 //
 // The reason GitHub shows on a notification ("review requested") is why you
 // follow it, not what just happened. This adds a short list under each
-// unread notification with the last few things that happened before it was
-// updated, such as "alice requested changes" or a new comment.
+// notification, read or unread, with the last few things that happened
+// before it was updated, such as "alice requested changes" or a new comment.
 //
 // It reads the pull request or issue timeline from GitHub's API with a
 // read-only token saved on the options page. Without a token it does nothing.
@@ -15,15 +15,14 @@
 //
 // Markup: rows are found through their checkbox (see the search feature).
 // Each row has a link to the pull request or issue, and a <relative-time>
-// with the time it was updated. Unread rows have the class
-// "notification-unread".
+// with the time it was updated.
 
 Tweaks.register({
   id: "github-notifications-activity",
   name: "What's new",
   section: "github-notifications",
   description:
-    "Under each unread notification, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token, saved below.",
+    "Under each notification, read or unread, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token, saved below.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   async run() {
@@ -189,7 +188,7 @@ Tweaks.register({
     Tweaks.onDomChange(() => {
       for (const box of GitHub.rowBoxes()) {
         const row = box.closest("li") ?? box.parentElement;
-        if (!row || !row.classList.contains("notification-unread")) continue;
+        if (!row) continue;
         const info = rowInfo(row);
         if (!info) continue;
         // Once per row and update time, so a newer update loads again.

@@ -562,6 +562,10 @@ test("what's new: shows the last events before the update, not mine", async () =
         { user: { login: "robin" }, created_at: at(-10), body: "@me what about this?", pull_request_review_id: 88 },
       ],
     },
+    "/repos/a/b/issues/7/timeline?per_page=100": {
+      body: [{ event: "merged", actor: { login: "ann" }, created_at: at(-5) }],
+    },
+    "/repos/a/b/pulls/7/comments*": { body: [] },
     "/repos/a/b/issues/6/timeline?per_page=100": {
       body: [
         { event: "assigned", actor: { login: "ann" }, assignee: { login: "ann" }, created_at: at(-7) },
@@ -584,10 +588,9 @@ test("what's new: shows the last events before the update, not mine", async () =
     "last three, own events and later ones left out, review comment not twice"
   );
   eq(activity(issue), ["ann assigned themselves", "ann mentioned it in another issue or pull request", "ann closed it"], "issues work too, in plain words");
-  eq(read.querySelector(".tweaks-activity"), null, "read rows are left alone");
+  eq(activity(read), ["ann merged it"], "read rows too");
   assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
   assert(!calls.some((c) => c.path.startsWith("/repos/a/b/pulls/6")), "no code comments for issues");
-  assert(!calls.some((c) => c.path.includes("/7/")), "nothing fetched for read rows");
 
   const before = calls.length;
   pull.append(document.createElement("span"));
