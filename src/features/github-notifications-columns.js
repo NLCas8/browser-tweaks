@@ -4,9 +4,9 @@
 // What's new, Status, People and Updated. Each heading is placed over its
 // column by measuring the first row that has that column, so it follows
 // GitHub's layout and the other tweaks (a heading whose column is on no row,
-// such as "What's new" without a token, is left out). It is measured again when the page or the
-// window size changes. On narrow screens, where GitHub stacks the parts of a
-// row, the headings are hidden.
+// such as "What's new" without a token, is left out). It is measured again
+// when the page, the window size or a column's width changes. On narrow
+// screens, where GitHub stacks the parts of a row, the headings are hidden.
 //
 // Markup: a row is "li.notifications-list-item". In it, the title link is
 // "a.notification-list-item-link", and the right column (time, avatars,
@@ -67,13 +67,16 @@ Tweaks.register({
         header ??= build();
         group.before(header);
       }
+      watch(header);
       const base = header.getBoundingClientRect();
       if (!base.width) return; // hidden on narrow screens
       COLUMNS.forEach((c, i) => {
         const span = header.children[i];
         // The first row that has this column, since not every row has
         // avatars or a "What's new" list.
-        const box = rows.map((row) => c.find(row)?.getBoundingClientRect()).find((b) => b?.width);
+        const el = rows.map((row) => c.find(row)).find((e) => e?.getBoundingClientRect().width);
+        watch(el);
+        const box = el?.getBoundingClientRect();
         span.hidden = !box?.width;
         if (span.hidden) return;
         const left = box.left - base.left;
@@ -87,6 +90,18 @@ Tweaks.register({
           span.style.transform = "translateX(-50%)";
         }
       });
+    }
+
+    // Column widths also change without elements being added, for example
+    // when the status label hides GitHub's reason with a class. So the
+    // measured parts are watched for size changes too.
+    const watched = new WeakSet();
+    const sizes = new ResizeObserver(() => requestAnimationFrame(place));
+    function watch(el) {
+      if (el && !watched.has(el)) {
+        watched.add(el);
+        sizes.observe(el);
+      }
     }
 
     Tweaks.onDomChange(place);
