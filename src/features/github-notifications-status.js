@@ -3,7 +3,7 @@
 // GitHub shows why you follow a notification ("review requested"), which
 // stays the same long after you reviewed. This replaces it with one label
 // that says what the notification needs from you now, such as "Re-review
-// requested", "Reply to you" or "Waiting on others". GitHub's own reason
+// requested", "New reply to you" or "Waiting on others". GitHub's own reason
 // stays in the label's tooltip. When nothing below applies, GitHub's reason
 // is left as it is.
 //
@@ -13,7 +13,7 @@
 //   Re-review requested            requested again after you reviewed (red)
 //   Changes requested              your pull request, no commits since (red)
 //   Mentioned you                  an @mention after your last action (red)
-//   Reply to you                   a comment in a thread you commented in (red)
+//   New reply to you               a comment in a thread you commented in (red)
 //   Assigned to you                you did nothing on it since (red)
 //   Team review requested          a team of yours is requested, you did not review (amber)
 //   Ready to merge                 your pull request, approved, no conflicts (green)
@@ -107,7 +107,7 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
     ...othersCode.filter((c) => myThreads.has(threadOf(c)) && timeOf(c) > lastMine),
   ];
   if (replies.length) {
-    return { label: replies.length === 1 ? "Reply to you" : `${replies.length} replies to you`, kind: "danger" };
+    return { label: replies.length === 1 ? "New reply to you" : `${replies.length} new replies to you`, kind: "danger" };
   }
 
   // 6: assigned to you, and you did nothing since.
@@ -169,7 +169,7 @@ Tweaks.register({
   name: "Status instead of reason",
   section: "github-notifications",
   description:
-    'Replaces GitHub\'s reason (such as "review requested") with what the notification needs from you now, such as "Re-review requested", "Reply to you" or "Waiting on others". Needs the GitHub token, saved below.',
+    'Replaces GitHub\'s reason (such as "review requested") with what the notification needs from you now, such as "Re-review requested", "New reply to you" or "Waiting on others". Needs the GitHub token, saved below.',
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   status: notificationStatus,
