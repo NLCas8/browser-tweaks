@@ -1,17 +1,20 @@
 // GitHub: search and select on the notifications page.
 //
-// GitHub's notifications page can filter by repo, reason and so on, but not
-// by words in the title. This adds a bar above the list with:
-// - a search box that hides rows whose text does not hold every typed word
-// - buttons next to "Select all" that tick the checkbox of every shown pull request that is merged
-//   or closed, so GitHub's own bar can mark them done in one go
+// GitHub's notifications search understands filters such as "repo:" and
+// "is:unread", but ignores plain words. This makes the plain words in
+// GitHub's own search box filter the rows on the page as you type: a row
+// stays when its text holds every word. Filters still go to GitHub when you
+// press Enter, and the words keep filtering after the page loads. It also
+// adds, next to "Select all":
+// - buttons that tick the checkbox of every shown pull request that is
+//   merged or closed, so GitHub's own bar can mark them done in one go
 // - a button that does both and presses GitHub's own "Done" right away
 //
-// ponytail: the search only covers the page you are on (GitHub shows 25 or
+// ponytail: the words only filter the page you are on (GitHub shows 25 or
 // 50 per page). Searching all pages would need fetching the other pages.
 //
-// Markup: each notification is a row holding a checkbox named
-// "notification_ids[]". The state of a pull request shows as an icon:
+// Markup: GitHub's search box is "#notifications-search-input". Each
+// notification is a row holding a checkbox named "notification_ids[]". The state of a pull request shows as an icon:
 // octicon-git-merge (merged) or octicon-git-pull-request-closed (closed).
 // If GitHub changes this, update ROW_CHECKBOX or STATES below.
 
@@ -20,24 +23,21 @@ Tweaks.register({
   name: "Search and select",
   section: "github-notifications",
   description:
-    "Adds a search box that filters the notifications on the page you are on, buttons to select all merged or closed pull requests, and one to mark them all as done.",
+    "Makes plain words in GitHub's notification search filter the notifications on the page as you type, and adds buttons to select all merged or closed pull requests, and one to mark them all as done.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
     const ROW_CHECKBOX = 'input[type="checkbox"][name="notification_ids[]"]';
+    const SEARCH = "#notifications-search-input";
     const STATES = {
       merged: ".octicon-git-merge",
       closed: ".octicon-git-pull-request-closed",
     };
 
     Tweaks.addStyle(`
-      .tweaks-notif-bar {
-        display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-        margin-bottom: 12px;
-      }
-      .tweaks-notif-bar input[type="search"] { flex: 1; min-width: 200px; }
       .tweaks-notif-buttons {
-        display: inline-flex; gap: 8px; align-items: center; margin-left: 16px; vertical-align: middle;
+        display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap;
+        margin-left: 16px; vertical-align: middle;
       }
       .tweaks-notif-status {
         display: inline-flex; gap: 4px; align-items: center;
@@ -50,8 +50,6 @@ Tweaks.register({
       .tweaks-notif-hidden { display: none !important; }
     `);
 
-    let query = "";
-
     // Rows are found through their checkbox, so the bar never depends on
     // GitHub's class names for the row itself.
     const rows = () =>
@@ -59,11 +57,19 @@ Tweaks.register({
         .map((box) => box.closest("li") ?? box.parentElement)
         .filter(Boolean);
 
+    // The plain words in GitHub's search box, without filters such as
+    // "repo:x" or "is:unread".
+    const words = () =>
+      (document.querySelector(SEARCH)?.value ?? "")
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w && !w.includes(":"));
+
     function applyFilter() {
-      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const want = words();
       for (const row of rows()) {
         const text = row.textContent.toLowerCase();
-        const hide = !words.every((w) => text.includes(w));
+        const hide = !want.every((w) => text.includes(w));
         row.classList.toggle("tweaks-notif-hidden", hide);
       }
     }
@@ -118,31 +124,10 @@ Tweaks.register({
       if (!started) flash("Untick your selected rows first", "warning");
     }
 
-    function addBar(firstRow) {
-      const bar = document.createElement("div");
-      bar.className = "tweaks-notif-bar";
-      const search = document.createElement("input");
-      search.type = "search";
-      search.className = "form-control input-sm";
-      search.placeholder = "Search notifications on this page";
-      search.setAttribute("aria-label", "Search notifications on this page");
-      search.value = query;
-      search.addEventListener("input", () => {
-        query = search.value;
-        applyFilter();
-      });
-      bar.append(search);
-      // Above the box that holds the list, so it sits outside GitHub's own
-      // header row with the "select all" checkbox.
-      const list = firstRow.closest("ul") ?? firstRow;
-      const box = list.closest(".Box") ?? list;
-      box.before(bar);
-    }
-
     // The buttons go right after GitHub's "Select all" checkbox, outside its
     // label so a click on them does not toggle it. Without that checkbox
-    // they go in the search bar.
-    function addButtons() {
+    // they go above the list.
+    function addButtons(firstRow) {
       const group = document.createElement("span");
       group.className = "tweaks-notif-buttons";
       group.append(
@@ -160,16 +145,26 @@ Tweaks.register({
         selectAll ??
         [...document.querySelectorAll("label")].find((l) => l.textContent.trim() === "Select all");
       if (spot) spot.after(group);
-      else document.querySelector(".tweaks-notif-bar").append(group);
+      else (firstRow.closest(".Box") ?? firstRow.closest("ul") ?? firstRow).before(group);
     }
+
+    // GitHub's box can be drawn again, so the typing is heard on the page.
+    document.addEventListener("input", (e) => {
+      if (e.target.matches?.(SEARCH)) applyFilter();
+    });
 
     Tweaks.onDomChange(() => {
       const all = rows();
       if (!all.length) return;
-      if (!document.querySelector(".tweaks-notif-bar")) addBar(all[0]);
-      if (!document.querySelector(".tweaks-notif-buttons")) addButtons();
+      if (!document.querySelector(".tweaks-notif-buttons")) addButtons(all[0]);
+      // Tell that plain words filter this page.
+      const box = document.querySelector(SEARCH);
+      if (box && !box.dataset.tweaksHint) {
+        box.dataset.tweaksHint = "1";
+        box.placeholder = "Search notifications, plain words filter this page";
+      }
       // Only classes change here, which the watcher ignores, so no loop.
-      if (query) applyFilter();
+      applyFilter();
     });
   },
 });
