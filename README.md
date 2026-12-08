@@ -16,7 +16,8 @@ notifications inbox into a list you can work through quickly.
   approved" or "raj pushed 4 commits".
 - **Status**: one colored label that says what a notification needs from
   you, such as "Review requested" or "Ready to merge".
-- **Author and People columns**, with **column headings**.
+- **Author column**: the author's avatar in its own column, and
+  **column headings** over the list.
 - **Sort by priority**: what needs you first.
 - **Hotkeys**: arrow keys to move, `d` done, `m` unsubscribe, `r` read or
   unread, `u` undo.
@@ -66,4 +67,7 @@ tracking and no server of our own. [More about privacy](docs/explanation/privacy
   the full feature list, and how it works.
 - [Issues](https://github.com/NLCas8/browser-tweaks/issues): bug reports
   and ideas are welcome.
+- Want to help? See [add a feature](docs/how-to/add-a-feature.md) and
+  [run the tests](docs/how-to/run-the-tests.md). For anything larger than a
+  small fix, please open an issue first.
 - License: [MIT](LICENSE).
