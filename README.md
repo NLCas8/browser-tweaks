@@ -33,6 +33,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 | Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. A third button, "Mark merged and closed as done", does both in one click with GitHub's own "Done" button. It skips rows the search hides, and refuses while you have rows ticked yourself. The search and buttons cover the page you are on. |
 | What's new | Next to each notification, read or unread, shows what others did since your own last action. Up to three events are listed, such as "alice requested changes". With more, they are summed up in at most three lines, such as "✗ bob requested changes, ✓ ann approved", "robin pushed 4 commits" and "5 comments by ann and bob (1 mentions you)". Small events such as labels and project board changes are left out unless nothing else happened. The tooltip lists all the events that count. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
 | Status instead of reason | Replaces GitHub's reason on the right (such as "review requested") with one colored label that says what the notification needs from you now. Red: Review requested, Re-review requested, Changes requested, Mentioned you, New reply to you, Assigned to you. Green: Ready to merge. Amber: Team review requested, Merge conflict, new commits or new comments since your last action. Grey: Waiting on others, "Reviewed by" someone else when your team was asked, Merged, Closed, Draft. GitHub's reason stays in the label's tooltip, and shows as before when none of these apply. Needs the GitHub token. |
+| Author column | Shows the author of each pull request or issue as its own column (a small avatar that links to their profile), between the status and GitHub's avatars. The author is left out of GitHub's avatars, so those show only the other people. The space for the avatar is kept free while it loads, so the row does not jump. Needs the GitHub token. |
 | Column headings | Adds one row of headings above the list: Notification, What's new, Status, People and Updated, each placed over its column. A heading whose column is not there (such as What's new without a token) is left out. Hidden on narrow screens. |
 | Dot on the tab icon for unread notifications | On every GitHub page, adds a blue dot to the tab's icon while you have unread notifications, so you can see it from any GitHub tab. GitHub's own icon stays underneath, also the check status icon on pull requests. Needs no token. |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" action (in the "..." menu of the bar GitHub shows for ticked rows). It waits while you have rows ticked yourself. |
@@ -61,9 +62,9 @@ The extension only runs on `github.com`, and its only extension permission
 is `storage` (to save your settings). Your on and off choices are saved with
 Chrome sync, so they follow you to other computers where you are signed in.
 
-Only "What's new", "Status instead of reason" and "Mark Dependabot pull
-requests as done" talk to anything outside the page, and only if you save a
-token:
+Only "What's new", "Status instead of reason", "Author column" and "Mark
+Dependabot pull requests as done" talk to anything outside the page, and only
+if you save a token:
 
 - **What token:** a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
   that can only read. Under Repository permissions, set Issues and Pull
@@ -79,6 +80,9 @@ token:
   request or issue on the page. For the status label, the same timeline
   and comments, plus each pull request or issue itself (author, state,
   assignees, requested reviewers, whether it can be merged). For the
+  author column, the author's login and avatar from that same answer (no
+  extra request), and the avatar image itself from GitHub's avatar server,
+  as GitHub's own avatars are; no token is sent with it. For the
   Dependabot tweak, who opened each pull request on the page
   (`/repos/{owner}/{repo}/pulls/{number}`). Each answer is fetched once per
   page and shared between the tweaks. The token is read-only, so none of

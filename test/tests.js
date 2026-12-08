@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-unread-favicon", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1032,6 +1032,81 @@ test("status: replaces GitHub's reason, which stays in the tooltip", async () =>
   assert(one.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "GitHub's reason hidden");
   eq(two.querySelector(".tweaks-status"), null, "nothing to say: no label");
   assert(!two.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "and GitHub's reason stays");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- author column
+
+function authorRow(num, kind = "pull", people = ["alice", "bob"]) {
+  const avatars = people
+    .map((p) => `<a class="avatar avatar-user" href="/${p}"><img class="avatar" alt="@${p}" src="data:," width="20" height="20"></a>`)
+    .join("");
+  return `<li class="notifications-list-item"><div>
+    <div class="flex-md-1"><input type="checkbox" name="notification_ids[]" value="au${num}">
+      <a href="https://github.com/au/r/${kind}/${num}">Title ${num}</a></div>
+    <div class="flex-md-row-reverse"><p class="note"><relative-time datetime="${at(0)}"></relative-time></p>
+      <div class="AvatarStack AvatarStack--two"><div class="AvatarStack-body">${avatars}</div></div>
+      <span class="f6">subscribed</span></div></div></li>`;
+}
+
+test("author: without a token nothing is fetched", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  // Other tweaks, still on from their own tests, fetch for this row, so only
+  // the page is checked here.
+  fakeGitHub({ "/repos/au/r/pulls/1": { body: { user: { login: "alice" } } } });
+  stub.local = {};
+  await feature("github-notifications-author").run();
+  const box = fixture(`<ul>${authorRow(1)}</ul>`);
+  await settle(300);
+  eq(box.querySelector(".tweaks-author"), null, "no author cell");
+  eq(box.querySelectorAll(".AvatarStack img.avatar:not([hidden])").length, 2, "GitHub's avatars stay");
+  assert(!box.querySelector(".tweaks-author-in-stack"), "nobody hidden in the stack");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("author: its own cell between the status and GitHub's avatars", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({
+    "/repos/au/r/pulls/1": { body: { user: { login: "Alice", avatar_url: "https://avatars.githubusercontent.com/u/1?v=4" } } },
+    "/repos/au/r/issues/2": { body: { user: { login: "carol", avatar_url: "https://avatars.githubusercontent.com/u/3?v=4" } } },
+  });
+  // Hold the answers back, to see the cell before the author is known.
+  const answer = window.fetch;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  window.fetch = async (...args) => {
+    await held;
+    return answer(...args);
+  };
+  stub.local = { githubToken: "tok" };
+  const box = fixture(`<ul>${authorRow(1)}${authorRow(2, "issues")}</ul>`);
+  await feature("github-notifications-author").run();
+  await settle();
+  const [one, two] = box.querySelectorAll("li.notifications-list-item");
+  const cell = one.querySelector(".tweaks-author");
+  assert(cell, "the cell is there before the answer");
+  assert(cell.previousElementSibling === one.querySelector(".AvatarStack"), "after the avatars in the page, so left of them on screen");
+  eq(cell.offsetWidth, 44, "its width is kept free while it loads");
+  eq(cell.children.length, 0, "and it is empty");
+
+  release();
+  await settle(300);
+  const link = cell.querySelector("a");
+  const img = cell.querySelector("img");
+  eq(link?.getAttribute("href"), "https://github.com/Alice", "links to the author");
+  eq([img?.alt, img?.title], ["@Alice, author", "@Alice, author"], "says who it is");
+  eq(img.getAttribute("src"), "https://avatars.githubusercontent.com/u/1?v=4&s=40", "the author's avatar");
+  eq(cell.offsetWidth, 44, "the same width once loaded");
+  const shown = (row) => [...row.querySelectorAll(".AvatarStack img")].filter((i) => i.offsetParent).map((i) => i.alt);
+  eq(shown(one), ["@bob"], "the author is left out of GitHub's avatars, matched without case");
+  eq(shown(two), ["@alice", "@bob"], "an author who is not in the stack hides nobody");
+  eq(two.querySelector(".tweaks-author img")?.alt, "@carol, author", "issues work too");
+  // The status label, still on from its own test, asks for the same answers,
+  // which are shared, so each pull request or issue is fetched once.
+  const details = calls.filter((c) => ["/repos/au/r/pulls/1", "/repos/au/r/issues/2"].includes(c.path));
+  eq(details.map((c) => c.auth), ["Bearer tok", "Bearer tok"], "one request per row, to GitHub's API");
+  window.fetch = answer;
   stub.local = {};
   document.getElementById("fixtures").innerHTML = "";
 });
