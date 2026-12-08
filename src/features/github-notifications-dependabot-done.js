@@ -33,13 +33,15 @@ Tweaks.register({
     // "owner/repo#12" -> promise of whether a bot opened it. A failed lookup
     // counts as no, so a broken token never clears anything.
     const byBot = new Map();
-    function openedByBot({ repo, num }) {
-      const key = `${repo}#${num}`;
+    // The pull request comes from the shared cache, so the status label and
+    // this tweak ask GitHub for it only once.
+    function openedByBot(item) {
+      const key = `${item.repo}#${item.num}`;
       if (!byBot.has(key)) {
         byBot.set(
           key,
-          GitHub.api(`/repos/${repo}/pulls/${num}`, token).then(
-            (r) => BOTS.includes(r.data.user?.login),
+          GitHub.details(item, token).then(
+            (pull) => BOTS.includes(pull.user?.login),
             () => false
           )
         );

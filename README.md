@@ -89,7 +89,7 @@ own.
 
 Each tweak is a "feature" file in [`src/features/`](src/features/) that
 registers itself with [`src/core.js`](src/core.js). The GitHub features
-share [`src/github.js`](src/github.js) for API calls (at most four at once)
+share [`src/github.js`](src/github.js) for API calls (at most eight at once)
 and for ticking notification rows and pressing GitHub's bulk buttons.
 [`src/main.js`](src/main.js) runs the ones that are on. Features watch the
 page for changes, because GitHub swaps content without a full reload.

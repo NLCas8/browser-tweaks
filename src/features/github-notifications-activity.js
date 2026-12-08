@@ -63,8 +63,7 @@ Tweaks.register({
     // Pull requests also show their recent code comments, which are not in
     // the timeline. Comments that belong to a review already in the timeline
     // are left out, to not show them twice.
-    async function codeComments(info, events) {
-      const data = await GitHub.codeComments(info, token);
+    function codeComments(data, events) {
       const reviews = new Set(events.filter((e) => e.event === "reviewed").map((e) => e.id));
       return data
         .filter((c) => !reviews.has(c.pull_request_review_id))
@@ -142,10 +141,14 @@ Tweaks.register({
     }
 
     async function whatsNew(info) {
-      const login = await whoAmI();
+      // All at once, not one after the other.
+      const [login, shared, comments] = await Promise.all([
+        whoAmI(),
+        timeline(info),
+        info.isPull ? GitHub.codeComments(info, token) : [],
+      ]);
       // A copy, since the cached timeline is shared with other features.
-      const events = [...(await timeline(info))];
-      if (info.isPull) events.push(...(await codeComments(info, events)));
+      const events = [...shared, ...codeComments(comments, shared)];
       return events
         .map((e) => describe(e, login))
         .filter((d) => d && d.who !== login && d.time <= info.updated + SLACK_MS)
