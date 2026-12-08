@@ -443,7 +443,7 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
   </ul></div>`);
   await settle();
   const search = box.querySelector("#notifications-search-input");
-  eq(search.placeholder, "Search notifications, plain words filter this page", "GitHub's box says so");
+  eq(search.placeholder, "Search notifications", "GitHub's own placeholder is left alone");
   eq(document.querySelectorAll(".tweaks-notif-bar").length, 0, "no search box of our own");
   const rows = [...box.querySelectorAll("li")];
   const shown = () => rows.filter((r) => getComputedStyle(r).display !== "none").map((r) => r.textContent.trim());
@@ -1271,7 +1271,7 @@ test("priority sort: a menu choice that puts what needs you first", async () => 
 
 // ---------------------------------------------------------------- hotkeys
 
-test("hotkeys: arrows move, letters press GitHub's buttons for the highlighted row", async () => {
+test("hotkeys: arrows move, Space ticks, Enter opens, d m r press GitHub's buttons, u undoes", async () => {
   document.getElementById("fixtures").innerHTML = "";
   const box = fixture(`<div class="bar">
       <div class="js-notification-bulk-action"><button>Done</button></div>
@@ -1281,21 +1281,48 @@ test("hotkeys: arrows move, letters press GitHub's buttons for the highlighted r
     <ul>${notification(1, "One", "octicon-git-pull-request")}${notification(2, "Two", "octicon-git-pull-request")}${notification(3, "Three", "octicon-git-pull-request")}</ul>
     <input type="text" id="hotkey-typing">`);
   const pressed = [];
+  // Each row: unread, a link, and GitHub's own hidden forms.
+  for (const li of box.querySelectorAll("li")) {
+    const id = li.querySelector("input").value;
+    li.classList.add("notification-unread");
+    const link = document.createElement("a");
+    link.setAttribute("href", `https://github.com/hotkeys/test/pull/${id}`);
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      pressed.push(["open", [id]]);
+    });
+    li.append(link);
+    for (const path of ["archive", "unarchive", "unsubscribe", "subscribe"]) {
+      const form = document.createElement("form");
+      form.setAttribute("action", `/notifications/beta/${path}`);
+      form.innerHTML = "<button type=button></button>";
+      form.querySelector("button").addEventListener("click", () => {
+        pressed.push([path, [id]]);
+        // Like GitHub: done hides the row, move to inbox shows it again.
+        if (path === "archive" || path === "unsubscribe") setTimeout(() => (li.style.display = "none"), 30);
+        if (path === "unarchive") setTimeout(() => (li.style.display = ""), 30);
+      });
+      li.append(form);
+    }
+  }
   for (const b of box.querySelectorAll(".bar button")) {
     b.addEventListener("click", () => {
       const ticked = [...box.querySelectorAll("li input:checked")].map((i) => i.value);
       pressed.push([b.textContent, ticked]);
-      // Like GitHub: done removes the row, read changes it.
       for (const id of ticked) {
         const li = box.querySelector(`li input[value="${id}"]`).closest("li");
-        if (b.textContent === "Done") setTimeout(() => li.remove(), 30);
-        else setTimeout(() => li.classList.toggle("notification-read"), 30);
+        const read = b.textContent === "Mark as read";
+        setTimeout(() => {
+          li.classList.toggle("notification-unread", !read);
+          li.classList.toggle("notification-read", read);
+        }, 30);
       }
     });
   }
   feature("github-notifications-hotkeys").run();
   const key = (k, opts = {}, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...opts }));
   const focusedId = () => box.querySelector("li.tweaks-hotkey-focus input")?.value ?? null;
+  const tickedIds = () => [...box.querySelectorAll("li input:checked")].map((i) => i.value);
 
   key("ArrowDown");
   eq(focusedId(), "1", "first Down highlights the first row");
@@ -1306,26 +1333,54 @@ test("hotkeys: arrows move, letters press GitHub's buttons for the highlighted r
   key("ArrowUp");
   eq(focusedId(), "2", "Up goes back");
 
+  key("Enter");
+  eq(pressed, [["open", ["2"]]], "Enter opens the highlighted row");
+
+  key(" ");
+  eq(tickedIds(), ["2"], "Space ticks it");
+  key(" ");
+  eq(tickedIds(), [], "and Space again unticks it");
+
   key("r");
   await settle(400);
-  eq(pressed, [["Mark as read", ["2"]]], "r presses Mark as read with only that row ticked");
+  eq(pressed.at(-1), ["Mark as read", ["2"]], "r on an unread row presses Mark as read with only that row ticked");
+  eq(tickedIds(), [], "and it is unticked again");
   eq(focusedId(), "2", "the highlight stays on a row that stays");
-  eq(box.querySelectorAll("li input:checked").length, 0, "and it is unticked again");
+  key("r");
+  await settle(400);
+  eq(pressed.at(-1), ["Mark as unread", ["2"]], "r on a read row marks it unread");
+  key("u");
+  await settle(400);
+  eq(pressed.at(-1), ["Mark as read", ["2"]], "u undoes it");
+  eq(tickedIds(), [], "nothing left ticked");
 
   key("d");
   await settle(600);
-  eq(pressed.at(-1), ["Done", ["2"]], "d presses Done");
+  eq(pressed.at(-1), ["archive", ["2"]], "d presses the row's own Done button");
   eq(focusedId(), "3", "the highlight moves to the row that took its place");
+  key("u");
+  await settle(600);
+  eq(pressed.at(-1), ["unarchive", ["2"]], "u moves it back to the inbox");
+  eq(focusedId(), "2", "and highlights it again");
 
+  key("m");
+  await settle(600);
+  eq(pressed.at(-1), ["unsubscribe", ["2"]], "m presses the row's own Unsubscribe button");
+  key("u");
+  await settle(600);
+  eq(pressed.slice(-2), [["subscribe", ["2"]], ["unarchive", ["2"]]], "u subscribes again and moves it back");
+
+  const count = pressed.length;
+  key("u");
   key("d", { metaKey: true });
   key("m", {}, box.querySelector("#hotkey-typing"));
   await settle(300);
-  eq(pressed.length, 2, "nothing with Cmd held, or while typing");
+  eq(pressed.length, count, "nothing with nothing to undo, with Cmd held, or while typing");
 
   box.querySelector("li.tweaks-hotkey-focus").style.display = "none"; // the search hides it
-  key("u");
+  key("d");
   await settle(300);
-  eq(pressed.length, 2, "nothing for a highlighted row that the search hid");
+  eq(pressed.length, count, "nothing for a highlighted row that the search hid");
   box.querySelector("li.tweaks-hotkey-focus").style.display = "";
 
   key("Escape");

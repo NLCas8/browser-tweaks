@@ -36,6 +36,11 @@ Tweaks.register({
       }
       .tweaks-author img { width: 20px; height: 20px; border-radius: 50%; display: block; }
       .tweaks-author-in-stack { display: none !important; }
+      /* GitHub overlaps the avatars, so with the author taken out one can
+         hide another. Side by side instead, room for three. */
+      .notifications-list-item .AvatarStack { width: 80px !important; min-width: 80px; overflow: hidden; }
+      .notifications-list-item .AvatarStack-body { position: static !important; justify-content: flex-start; gap: 2px; }
+      .notifications-list-item .AvatarStack-body > .avatar { margin-left: 0 !important; }
     `);
 
     // The author's avatar in GitHub's stack: its img alt is "@login", or its

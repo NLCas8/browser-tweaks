@@ -157,12 +157,6 @@ Tweaks.register({
       const all = rows();
       if (!all.length) return;
       if (!document.querySelector(".tweaks-notif-buttons")) addButtons(all[0]);
-      // Tell that plain words filter this page.
-      const box = document.querySelector(SEARCH);
-      if (box && !box.dataset.tweaksHint) {
-        box.dataset.tweaksHint = "1";
-        box.placeholder = "Search notifications, plain words filter this page";
-      }
       // Only classes change here, which the watcher ignores, so no loop.
       applyFilter();
     });

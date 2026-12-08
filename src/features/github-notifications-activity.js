@@ -124,7 +124,7 @@ Tweaks.register({
 
     // On wide screens the list is a column of its own between the title and
     // GitHub's right column (avatars, reason, time). Both get a fixed width,
-    // so every list starts at the same place, and loading a list does not
+    // the same on every row, so every list starts at the same place, and loading a list does not
     // change the width of the title. Each event is one line (the full text
     // is in its tooltip), so three lines fit in a row's normal height and
     // rows do not grow, which would make the page jump while lists load.
@@ -137,7 +137,7 @@ Tweaks.register({
       /* Only wide screens need the empty list to hold its place. */
       @media (max-width: 767.98px) { .tweaks-activity:empty { display: none; } }
       @media (min-width: 768px) {
-        .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 auto; min-width: 360px; }
+        .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 430px; width: 430px; min-width: 0; }
         .tweaks-activity { flex: 0 0 38%; min-width: 0; align-self: center; margin: 0; padding-left: 16px; }
         .tweaks-activity li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       }

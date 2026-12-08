@@ -182,6 +182,8 @@ Tweaks.register({
         display: inline-block; white-space: nowrap;
         padding: 0 7px; border: 1px solid; border-radius: 2em;
         font-size: 12px; font-weight: 500; line-height: 18px;
+        /* GitHub's right column has a fixed width, so every row lines up. */
+        max-width: 150px; overflow: hidden; text-overflow: ellipsis;
       }
       .tweaks-status-danger { color: var(--fgColor-danger, #f85149); }
       .tweaks-status-attention { color: var(--fgColor-attention, #d29922); }
@@ -189,7 +191,7 @@ Tweaks.register({
       .tweaks-status-muted { color: var(--fgColor-muted, #8b949e); }
       .tweaks-reason-hidden { display: none !important; }
       @media (min-width: 768px) {
-        .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 auto; min-width: 360px; }
+        .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 430px; width: 430px; min-width: 0; }
       }
     `);
 
