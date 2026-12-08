@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-unread-favicon", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1120,6 +1120,49 @@ test("favicon: a dot while unread, GitHub's icon back when read", async () => {
     link.remove();
     document.getElementById("fixtures").innerHTML = "";
   }
+});
+
+// ---------------------------------------------------------------- sort by priority
+
+test("priority sort: a menu choice that puts what needs you first", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  localStorage.removeItem("tweaks-notifications-sort");
+  const choice = (label, checked) => `<li class="ActionListItem" role="none"><form role="none" onsubmit="return false">
+    <button type="submit" role="menuitemradio" aria-checked="${checked}" class="ActionListContent">
+    <span class="ActionListItem-visual"></span><span class="ActionListItem-label">${label}</span></button></form></li>`;
+  const row = (id, kind) => `<li class="notifications-list-item" id="p${id}"><input type="checkbox" name="notification_ids[]" value="p${id}">
+    ${kind ? `<span class="tweaks-status tweaks-status-${kind}">x</span>` : ""}</li>`;
+  const group = (rows) => `<div class="Box js-notifications-group"><ul>${rows}</ul></div>`;
+  const box = fixture(`<div class="notification-sort-by"><button><span class="Button-label"><span class="color-fg-muted">Sort by:</span> <span>Newest to oldest</span></span></button>
+    <div popover="auto"><ul role="menu">${choice("Newest to oldest", true)}${choice("Oldest to newest", false)}</ul></div></div>
+    <div class="js-navigation-container js-active-navigation-container">
+      ${group(row(1, "muted") + row(2, "") + row(3, "attention"))}
+      ${group(row(4, "muted") + row(5, "danger") + row(6, "danger"))}
+    </div>`);
+  feature("github-notifications-priority-sort").run();
+  await settle();
+  const ids = () => [...box.querySelectorAll(".js-notifications-group")].map((g) => [...g.querySelectorAll("li")].map((li) => li.id.slice(1)).join(""));
+  const item = box.querySelector(".tweaks-sort-priority");
+  assert(item, "Priority is in GitHub's menu");
+  eq(ids(), ["123", "456"], "GitHub's order until it is picked");
+
+  item.click();
+  await settle();
+  eq(ids(), ["564", "321"], "red first, grey last, and the group with red on top");
+  eq([...box.querySelectorAll("[role=menuitemradio]")].map((b) => b.getAttribute("aria-checked")), ["false", "false", "true"], "Priority checked");
+  eq(box.querySelector(".Button-label > span:not(.color-fg-muted)").textContent, "Priority", "the button says so");
+
+  // A label that loads later moves its row.
+  box.querySelector("#p2").insertAdjacentHTML("beforeend", '<span class="tweaks-status tweaks-status-danger">x</span>');
+  await settle();
+  eq(ids(), ["231", "564"], "re-sorted when a label arrives; both groups now hold red, so GitHub's group order");
+
+  box.querySelectorAll("[role=menuitemradio]")[0].click();
+  await settle();
+  eq(ids(), ["123", "456"], "GitHub's own order back");
+  eq(localStorage.getItem("tweaks-notifications-sort"), null, "and remembered off");
+  eq(box.querySelector(".Button-label > span:not(.color-fg-muted)").textContent, "Newest to oldest", "label back");
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- load new notifications automatically
