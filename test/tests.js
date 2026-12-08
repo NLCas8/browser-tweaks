@@ -700,19 +700,22 @@ test("auto read: ticks unread dependency updates and presses Mark as read", asyn
 });
 
 test("auto read: waits while you have rows ticked, and untick when there is no button", async () => {
+  // The feature still runs from the test above; a second copy would undo its ticks.
   let box = depsPage({ checkedByUser: true });
-  feature("github-notifications-auto-read").run();
   await settle();
   eq(tickedIds(box), ["d"], "your own selection is left as it was");
 
   box = depsPage({ withButton: false });
   let pressed = 0;
   for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed++);
-  await settle();
+  let rowClicks = 0;
+  box.querySelector('input[value="a"]').addEventListener("click", () => rowClicks++);
+  await settle(300); // noticing the page, then the pause before looking for the button
   eq(pressed, 0, "no hidden or row button pressed");
   eq(tickedIds(box), [], "rows unticked again");
-  await settle();
-  eq(tickedIds(box), [], "and not tried again");
+  box.append(document.createElement("p")); // a page change, which would trigger a retry
+  await settle(300);
+  eq(rowClicks, 2, "ticked and unticked once, not tried again");
   document.getElementById("fixtures").innerHTML = "";
 });
 
