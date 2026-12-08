@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-unread-favicon", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1080,6 +1080,46 @@ test("columns: a heading over each column, before the first group", async () => 
   await settle();
   assert(spans[1].hidden, "no What's new list: no heading for it");
   document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- dot on the tab icon
+
+test("favicon: reads GitHub's header", () => {
+  const has = feature("github-unread-favicon").hasUnread;
+  const doc = (html) => new DOMParser().parseFromString(html, "text/html");
+  const header = (label) => doc(`<a id="global-nav-notifications-button" aria-labelledby="t"></a><span id="t">${label}</span>`);
+  eq(has(header("You have no unread notifications(g then n)")), false, "none unread");
+  eq(has(header("You have unread notifications(g then n)")), true, "unread");
+  eq(has(doc('<a class="notification-indicator"><span class="mail-status unread"></span></a>')), true, "older header");
+  eq(has(doc("<p>no header</p>")), null, "unknown without a header");
+});
+
+test("favicon: a dot while unread, GitHub's icon back when read", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const svg = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="${color}"/></svg>`)}`;
+  const link = document.createElement("link");
+  link.rel = "icon";
+  link.href = svg("black");
+  document.head.append(link);
+  const box = fixture(`<a id="global-nav-notifications-button" aria-labelledby="fav-tip"></a><span id="fav-tip">You have unread notifications</span>`);
+  try {
+    feature("github-unread-favicon").run();
+    await settle(300);
+    assert(link.href.startsWith("data:image/png"), "our version with the dot");
+    box.querySelector("#fav-tip").textContent = "You have no unread notifications";
+    await settle(3300);
+    eq(link.href, svg("black"), "GitHub's icon back");
+    link.href = svg("green"); // GitHub changes its icon, as on a pull request
+    box.querySelector("#fav-tip").textContent = "You have unread notifications";
+    await settle(3300);
+    assert(link.href.startsWith("data:image/png"), "the dot on the new icon");
+    box.querySelector("#fav-tip").textContent = "You have no unread notifications";
+    await settle(3300);
+    eq(link.href, svg("green"), "the new icon back, not the old one");
+  } finally {
+    link.remove();
+    document.getElementById("fixtures").innerHTML = "";
+  }
 });
 
 // ---------------------------------------------------------------- load new notifications automatically
