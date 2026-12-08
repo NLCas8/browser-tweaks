@@ -653,13 +653,13 @@ test("what's new: shows the last events before the update, not mine", async () =
   const [pull, issue, read, quiet] = box.querySelectorAll("li.notifications-list-item");
   eq(
     activity(pull),
-    ["Cas pushed a commit: fix: the thing", "alice requested changes: Oversaw some", "robin commented on code (mentions you): @me what about this?"],
-    "last three, own events and later ones left out, review comment not twice"
+    ["robin commented on code (mentions you): @me what about this?"],
+    "only what came after my own comment, later ones left out"
   );
-  eq(activity(issue), ["ann assigned themselves", "ann mentioned it in another issue or pull request", "ann closed it"], "issues work too, in plain words");
+  eq(activity(issue), ["ann assigned themselves", "ann closed it"], "issues work too, in plain words, without the cross-reference");
   eq(activity(read), ["ann merged it"], "read rows too");
   const first = pull.querySelector(".tweaks-activity li");
-  eq(first.title, first.textContent, "the full text is in the tooltip");
+  eq(first.title, "Since your last action:\nrobin commented on code (mentions you): @me what about this?", "the full text is in the tooltip");
   assert(quiet.querySelector(".tweaks-activity"), "an empty list stays, so the title keeps its width");
   eq(activity(quiet), [], "with nothing in it");
   assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
@@ -670,6 +670,42 @@ test("what's new: shows the last events before the update, not mine", async () =
   await settle();
   eq(calls.length, before, "not fetched again for the same update");
   stub.local = {};
+});
+
+test("what's new: sums up when more than three things happened", () => {
+  const summarize = feature("github-notifications-activity").summarize;
+  const item = (time, who, kind, text, extra = {}) => ({ time, who, kind, text, mentions: false, ...extra });
+  const text = (r) => r.lines.map((parts) => parts.map((p) => p.name ?? p).join(""));
+  const few = [item(1, "ann", "comment", "commented: hi"), item(2, "bob", "noise", "added the label \"x\""), item(3, "ann", "commit", "pushed a commit: fix")];
+  eq(text(summarize(few, 0)), ["ann commented: hi", "ann pushed a commit: fix"], "three or fewer: listed, without the label");
+  eq(text(summarize([few[1]], 0)), ['bob added the label "x"'], "a label shows when nothing else happened");
+
+  const many = [
+    item(1, "old", "comment", "commented: before my action"),
+    item(5, "robin", "commit", "pushed a commit: a"),
+    item(6, "robin", "commit", "pushed a commit: b"),
+    item(7, "ann", "comment", "commented: @me look", { mentions: true }),
+    item(8, "bob", "verdict", "requested changes: no", { verb: "requested changes" }),
+    item(9, "bob", "comment", "commented on code: here"),
+    item(10, "ann", "verdict", "approved: @me nice", { verb: "approved", mentions: true }),
+    item(11, "robin", "force_push", "force-pushed the branch"),
+    item(12, "pat", "noise", "project v2 item status changed"),
+    item(13, "ann", "comment", "commented: more"),
+  ];
+  const r = summarize(many, 3);
+  eq(text(r), ["\u2717 bob requested changes, \u2713 ann approved (mentions you)", "robin pushed 2 commits (force-pushed)", "3 comments by ann and bob (1 mentions you)"], "verdicts, commits, comments");
+  assert(r.tip.startsWith("Since your last action:\nrobin pushed a commit: a"), "every event since my action in the tooltip");
+  assert(!r.tip.includes("before my action") && !r.tip.includes("project v2"), "not older ones, nor small ones");
+
+  const merged = summarize([...many, item(14, "ann", "state", "merged it")], 3);
+  eq(text(merged)[0], "ann merged it", "a state change comes first");
+  eq(text(merged).length, 3, "at most three lines");
+
+  const crowd = ["a", "b", "c", "d"].map((who, i) => item(i + 1, who, "comment", "commented"));
+  eq(text(summarize(crowd, 0)), ["4 comments by a, b and 2 others"], "many people");
+  const quiet = summarize(many, 20);
+  eq(text(quiet), ["ann approved: @me nice", "robin force-pushed the branch", "ann commented: more"], "nothing since my action: the last three before it");
+  assert(quiet.tip.startsWith("Latest activity:"), "and the tooltip says so");
 });
 
 test("what's new: long timelines read the last two pages", async () => {
