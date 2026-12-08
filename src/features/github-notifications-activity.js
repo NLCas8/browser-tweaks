@@ -8,10 +8,21 @@
 // It reads the pull request or issue timeline from GitHub's API with a
 // read-only token saved on the options page. Without a token it does nothing.
 //
+// It covers what others did since your own last action (a comment, review
+// or other event you made), up to the time the row was updated. With up to
+// three events, they are listed one per line. With more, they are summed up
+// in at most three lines, most important first: a state change ("merged
+// it"), each reviewer's verdict, the commits, the comments, then the rest.
+// For example "robin pushed 4 commits" or "5 comments by ann and bob (1
+// mentions you)". Small events such as labels, project board changes and
+// cross-references are left out, unless nothing else happened. Every event
+// is in the tooltip. When nothing happened since your last action, the last
+// three events before it are listed instead.
+//
 // ponytail: GitHub's API does not accept fine-grained tokens for the
-// notifications list, so the time you last read an item is unknown. This
-// shows the last SHOW events up to the time the row was updated, which is
-// usually what made it unread, but can miss older ones if a lot happened.
+// notifications list, so the time you last read an item is unknown, which is
+// why "since your last action" is used. Only the last two pages of the
+// timeline (200 events) are read.
 //
 // Markup: rows are found through their checkbox (see src/github.js).
 // Each row has a link to the pull request or issue, and a <relative-time>
@@ -19,6 +30,73 @@
 // same flex row. GitHub's right column (avatars, reason, time) is the
 // ".flex-md-row-reverse" element next to that row; the styles below give it
 // a fixed width.
+
+// Sums up what happened, as { lines, tip }. items are { time, who, text,
+// kind, mentions, verb } in time order (verb only for verdicts), without your own; kind is "comment",
+// "verdict", "commit", "force_push", "state", "noise" or "other". lastMine is
+// the time of your last action, or 0. Each line is a list of parts: text,
+// or { name } for a login shown in bold. Kept outside run() so the tests can
+// call it directly.
+function summarizeActivity(items, lastMine, show = 3) {
+  const line = (i) => [{ name: i.who }, ` ${i.text}`];
+  const plain = (parts) => parts.map((p) => p.name ?? p).join("");
+  const since = items.filter((i) => i.time > lastMine);
+  // Nothing new since your last action: what came before it.
+  const pool = since.length ? since : items;
+  const real = pool.filter((i) => i.kind !== "noise");
+  const shown = real.length ? real : pool;
+
+  const MAX_TIP = 20;
+  const tipLines = shown.slice(-MAX_TIP).map((i) => plain(line(i)));
+  if (shown.length > MAX_TIP) tipLines.unshift(`... and ${shown.length - MAX_TIP} earlier`);
+  const tip = [lastMine && since.length ? "Since your last action:" : "Latest activity:", ...tipLines].join("\n");
+
+  if (!since.length || shown.length <= show) return { lines: shown.slice(-show).map(line), tip };
+
+  // "alice", "alice and bob", "alice, bob and 2 others" as parts.
+  function names(list) {
+    const unique = [...new Set(list.map((i) => i.who))];
+    const named = unique.slice(0, 2).map((name) => ({ name }));
+    if (unique.length > 2) return [named[0], ", ", named[1], ` and ${unique.length - 2} other${unique.length === 3 ? "" : "s"}`];
+    return named.length === 2 ? [named[0], " and ", named[1]] : named;
+  }
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const of = (kind) => shown.filter((i) => i.kind === kind);
+
+  const lines = [];
+  const state = of("state").at(-1);
+  if (state) lines.push(line(state));
+
+  const verdicts = new Map();
+  for (const i of of("verdict")) verdicts.set(i.who, i);
+  if (verdicts.size) {
+    const MARKS = { approved: "\u2713 ", "requested changes": "\u2717 " };
+    lines.push([...verdicts.values()].flatMap((i, n) => [n ? ", " : "", MARKS[i.verb] ?? "", { name: i.who }, ` ${i.verb}`]));
+  }
+
+  const commits = of("commit");
+  const forced = of("force_push");
+  if (commits.length) {
+    const who = names(commits);
+    const parts = who.length === 1 ? [who[0], ` pushed ${plural(commits.length, "commit")}`] : [`${plural(commits.length, "commit")} by `, ...who];
+    lines.push(forced.length ? [...parts, " (force-pushed)"] : parts);
+  } else if (forced.length) {
+    lines.push(line(forced.at(-1)));
+  }
+
+  const comments = of("comment");
+  if (comments.length) {
+    const who = names(comments);
+    const parts = who.length === 1 ? [who[0], ` left ${plural(comments.length, "comment")}`] : [`${plural(comments.length, "comment")} by `, ...who];
+    const mentions = comments.filter((i) => i.mentions).length;
+    lines.push(mentions ? [...parts, ` (${mentions} mention${mentions === 1 ? "s" : ""} you)`] : parts);
+  }
+
+  const other = of("other");
+  if (other.length) lines.push(other.length === 1 ? line(other[0]) : [...line(other.at(-1)), ` (+${other.length - 1} more)`]);
+
+  return { lines: lines.slice(0, show), tip };
+}
 
 Tweaks.register({
   id: "github-notifications-activity",
@@ -28,6 +106,7 @@ Tweaks.register({
     "Under each notification, read or unread, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token, saved below.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
+  summarize: summarizeActivity,
   async run() {
     const SHOW = 3;
     // Events a few seconds after the update time still belong to it.
@@ -75,13 +154,26 @@ Tweaks.register({
       return s.length > 90 ? `${s.slice(0, 89)}…` : s;
     }
 
-    // Turns one timeline event into { time, who, text }, or null to skip it.
+    // Small events that rarely need you. They only show when nothing else
+    // happened.
+    const NOISE = new Set([
+      "labeled", "unlabeled", "cross-referenced", "referenced", "connected", "disconnected",
+      "milestoned", "demilestoned", "added_to_project", "added_to_project_v2", "removed_from_project_v2",
+      "moved_columns_in_project", "project_v2_item_status_changed", "base_ref_changed",
+      "automatic_base_change_succeeded", "automatic_base_change_failed", "head_ref_deleted",
+      "head_ref_restored", "comment_deleted", "locked", "unlocked", "pinned", "unpinned",
+    ]);
+    const STATES = new Set(["merged", "closed", "reopened", "ready_for_review", "convert_to_draft"]);
+
+    // Turns one timeline event into { time, who, text, kind, mentions, verb }
+    // (see summarizeActivity), or null to skip it.
     function describe(e, login) {
       const who = e.actor?.login ?? e.user?.login ?? e.author?.name ?? "someone";
       const time = Date.parse(e.created_at ?? e.submitted_at ?? e.committer?.date ?? "");
       if (Number.isNaN(time)) return null;
       const quote = short(e.body) ? `: ${short(e.body)}` : "";
-      const mention = login && (e.body ?? "").includes(`@${login}`) ? " (mentions you)" : "";
+      const mentions = Boolean(login) && (e.body ?? "").includes(`@${login}`);
+      const mention = mentions ? " (mentions you)" : "";
       const reviews = {
         approved: "approved",
         changes_requested: "requested changes",
@@ -99,18 +191,29 @@ Tweaks.register({
         renamed: "renamed it",
       };
       let text;
+      let kind = NOISE.has(e.event) ? "noise" : STATES.has(e.event) ? "state" : "other";
+      let verb;
       switch (e.event) {
         case "commented":
           text = `commented${mention}${quote}`;
+          kind = "comment";
           break;
         case "code_comment":
           text = `commented on code${mention}${quote}`;
+          kind = "comment";
           break;
         case "reviewed":
-          text = `${reviews[e.state] ?? "reviewed"}${mention}${quote}`;
+          verb = reviews[e.state] ?? "reviewed";
+          text = `${verb}${mention}${quote}`;
+          kind = e.state === "approved" || e.state === "changes_requested" ? "verdict" : "comment";
           break;
         case "committed":
           text = `pushed a commit: ${short(e.message)}`;
+          kind = "commit";
+          break;
+        case "head_ref_force_pushed":
+          text = phrases[e.event];
+          kind = "force_push";
           break;
         case "review_requested":
           text = `asked ${e.requested_reviewer?.login ?? e.requested_team?.name ?? "someone"} for a review`;
@@ -137,8 +240,15 @@ Tweaks.register({
         default:
           text = phrases[e.event] ?? (e.event ?? "changed it").replace(/_/g, " ");
       }
-      return { time, who, text };
+      return { time, who, text, kind, mentions, verb };
     }
+
+    // Your own actions, as in the status label: tidying up, such as adding
+    // a label, does not count.
+    const ACTIONS = new Set([
+      "commented", "code_comment", "reviewed", "head_ref_force_pushed", "ready_for_review",
+      "convert_to_draft", "review_requested", "reopened", "closed", "merged",
+    ]);
 
     async function whatsNew(info) {
       // All at once, not one after the other.
@@ -149,11 +259,11 @@ Tweaks.register({
       ]);
       // A copy, since the cached timeline is shared with other features.
       const events = [...shared, ...codeComments(comments, shared)];
-      return events
-        .map((e) => describe(e, login))
-        .filter((d) => d && d.who !== login && d.time <= info.updated + SLACK_MS)
-        .sort((a, b) => a.time - b.time)
-        .slice(-SHOW);
+      const until = info.updated + SLACK_MS;
+      const all = events.map((e) => [e, describe(e, login)]).filter(([, d]) => d && d.time <= until);
+      const lastMine = Math.max(0, ...all.filter(([e, d]) => d.who === login && ACTIONS.has(e.event)).map(([, d]) => d.time));
+      const items = all.map(([, d]) => d).filter((d) => d.who !== login).sort((a, b) => a.time - b.time);
+      return summarizeActivity(items, lastMine, SHOW);
     }
 
     function rowInfo(row) {
@@ -163,13 +273,19 @@ Tweaks.register({
 
     async function show(info, list) {
       try {
-        const items = await whatsNew(info);
-        for (const { who, text } of items) {
+        const { lines, tip } = await whatsNew(info);
+        for (const parts of lines) {
           const li = document.createElement("li");
-          const name = document.createElement("strong");
-          name.textContent = who;
-          li.append(name, ` ${text}`);
-          li.title = li.textContent;
+          for (const part of parts) {
+            if (typeof part === "string") {
+              li.append(part);
+            } else {
+              const name = document.createElement("strong");
+              name.textContent = part.name;
+              li.append(name);
+            }
+          }
+          li.title = tip;
           list.append(li);
         }
         // An empty list stays, so the title keeps its width.
