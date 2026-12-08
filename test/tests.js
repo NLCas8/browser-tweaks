@@ -1200,7 +1200,10 @@ test("favicon: a dot while unread, GitHub's icon back when read", async () => {
   try {
     feature("github-unread-favicon").run();
     await settle(300);
-    assert(link.href.startsWith("data:image/png"), "our version with the dot");
+    eq(link.href, svg("black"), "no dot on other GitHub pages");
+    box.insertAdjacentHTML("beforeend", '<input type="text" id="notifications-search-input">');
+    await settle(300);
+    assert(link.href.startsWith("data:image/png"), "our version with the dot on the notifications page");
     box.querySelector("#fav-tip").textContent = "You have no unread notifications";
     await settle(3300);
     eq(link.href, svg("black"), "GitHub's icon back");
@@ -1211,6 +1214,12 @@ test("favicon: a dot while unread, GitHub's icon back when read", async () => {
     box.querySelector("#fav-tip").textContent = "You have no unread notifications";
     await settle(3300);
     eq(link.href, svg("green"), "the new icon back, not the old one");
+    box.querySelector("#fav-tip").textContent = "You have unread notifications";
+    await settle(3300);
+    assert(link.href.startsWith("data:image/png"), "dot again");
+    box.querySelector("#notifications-search-input").remove(); // GitHub moves to another page
+    await settle(3300);
+    eq(link.href, svg("green"), "GitHub's icon back when you leave the notifications page");
   } finally {
     link.remove();
     document.getElementById("fixtures").innerHTML = "";
