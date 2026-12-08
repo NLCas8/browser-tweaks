@@ -35,6 +35,7 @@
         "src/features/github-notifications-search.js",
         "src/features/github-notifications-activity.js",
         "src/features/github-notifications-status.js",
+        "src/features/github-notifications-author.js",
         "src/features/github-notifications-columns.js",
         "src/features/github-unread-favicon.js",
         "src/features/github-notifications-priority-sort.js",
