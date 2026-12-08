@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -430,9 +430,11 @@ function notification(id, title, icon) {
     <svg class="octicon ${icon}"></svg><p class="markdown-title">${title}</p></li>`;
 }
 
+const githubSearch = '<input type="text" id="notifications-search-input" name="query" placeholder="Search notifications">';
+
 test("notifications: search hides rows, buttons tick merged or closed PRs", async () => {
   feature("github-notifications-search").run();
-  const box = fixture(`<div class="Box"><div class="Box-header">
+  const box = fixture(`${githubSearch}<div class="Box"><div class="Box-header">
     <label><input type="checkbox" data-check-all> Select all</label></div><ul>
     ${notification(1, "Add login page", "octicon-git-merge")}
     ${notification(2, "Fix login bug", "octicon-git-pull-request-closed")}
@@ -440,19 +442,22 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
     ${notification(4, "Login tweaks", "octicon-git-pull-request")}
   </ul></div>`);
   await settle();
-  const bar = box.querySelector(".tweaks-notif-bar");
-  assert(bar && bar.nextElementSibling === box.querySelector(".Box"), "bar above the list");
+  const search = box.querySelector("#notifications-search-input");
+  eq(search.placeholder, "Search notifications, plain words filter this page", "GitHub's box says so");
+  eq(document.querySelectorAll(".tweaks-notif-bar").length, 0, "no search box of our own");
   const rows = [...box.querySelectorAll("li")];
   const shown = () => rows.filter((r) => getComputedStyle(r).display !== "none").map((r) => r.textContent.trim());
   const ticked = () => rows.filter((r) => r.querySelector("input").checked).length;
 
-  const search = bar.querySelector("input[type=search]");
   search.value = "LOGIN  fix";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   eq(shown(), ["Fix login bug"], "every word must match, any case");
+  search.value = "is:unread repo:o/r login fix";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  eq(shown(), ["Fix login bug"], "GitHub's filters are left to GitHub");
 
   search.value = "login";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   const label = box.querySelector("label");
   const group = label.nextElementSibling;
   assert(group?.classList.contains("tweaks-notif-buttons"), "buttons right after Select all");
@@ -468,30 +473,28 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
   eq(label.querySelector("input").checked, false, "Select all itself untouched");
 
   search.value = "";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   eq(shown().length, 4, "empty search shows all");
 });
 
-test("notifications: new rows follow the search, and no bar without rows", async () => {
-  const before = document.querySelectorAll(".tweaks-notif-bar").length;
+test("notifications: new rows follow the search, also after the page loads with it", async () => {
   fixture("<ul><li>not a notification</li></ul>");
   await settle();
-  eq(document.querySelectorAll(".tweaks-notif-bar").length, before, "no extra bar");
   eq(document.querySelectorAll(".tweaks-notif-buttons").length, 1, "one set of buttons");
 
-  const search = document.querySelector(".tweaks-notif-bar input");
+  // As after pressing Enter: the page loads with the words in GitHub's box.
+  const search = document.querySelector("#notifications-search-input");
   search.value = "readme";
-  search.dispatchEvent(new Event("input"));
   const box = fixture(`<ul>${notification(9, "Next page item", "octicon-git-merge")}</ul>`);
   await settle();
   eq(getComputedStyle(box.querySelector("li")).display, "none", "row from the next page is filtered");
   search.value = "";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
 });
 
 test("notifications: one button marks shown merged and closed PRs as done", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  const box = fixture(`<div class="js-notification-bulk-action"><button>Done</button></div>
+  const box = fixture(`${githubSearch}<div class="js-notification-bulk-action"><button>Done</button></div>
     <div class="Box"><div class="Box-header">
     <label><input type="checkbox" data-check-all> Select all</label></div><ul>
     ${notification(1, "Add login page", "octicon-git-merge")}
@@ -517,9 +520,9 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
   rows[3].querySelector("input").click();
 
   // Rows hidden by the search are left alone.
-  const search = box.querySelector(".tweaks-notif-bar input[type=search]");
+  const search = box.querySelector("#notifications-search-input");
   search.value = "login";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   markDone.click();
   await settle();
   eq(pressed, [["1", "2"]], "Done pressed with the shown merged and closed PRs ticked");
@@ -527,12 +530,12 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
   assert(status.classList.contains("tweaks-success"), "in green");
 
   search.value = "nothing matches this";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   for (const r of rows) if (r.querySelector("input").checked) r.querySelector("input").click();
   markDone.click();
   eq(status.textContent, "No merged or closed pull requests here", "says when there is nothing to do");
   search.value = "";
-  search.dispatchEvent(new Event("input"));
+  search.dispatchEvent(new Event("input", { bubbles: true }));
   document.getElementById("fixtures").innerHTML = "";
 });
 
@@ -1212,6 +1215,49 @@ test("favicon: a dot while unread, GitHub's icon back when read", async () => {
     link.remove();
     document.getElementById("fixtures").innerHTML = "";
   }
+});
+
+// ---------------------------------------------------------------- sort by priority
+
+test("priority sort: a menu choice that puts what needs you first", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  localStorage.removeItem("tweaks-notifications-sort");
+  const choice = (label, checked) => `<li class="ActionListItem" role="none"><form role="none" onsubmit="return false">
+    <button type="submit" role="menuitemradio" aria-checked="${checked}" class="ActionListContent">
+    <span class="ActionListItem-visual"></span><span class="ActionListItem-label">${label}</span></button></form></li>`;
+  const row = (id, kind) => `<li class="notifications-list-item" id="p${id}"><input type="checkbox" name="notification_ids[]" value="p${id}">
+    ${kind ? `<span class="tweaks-status tweaks-status-${kind}">x</span>` : ""}</li>`;
+  const group = (rows) => `<div class="Box js-notifications-group"><ul>${rows}</ul></div>`;
+  const box = fixture(`<div class="notification-sort-by"><button><span class="Button-label"><span class="color-fg-muted">Sort by:</span> <span>Newest to oldest</span></span></button>
+    <div popover="auto"><ul role="menu">${choice("Newest to oldest", true)}${choice("Oldest to newest", false)}</ul></div></div>
+    <div class="js-navigation-container js-active-navigation-container">
+      ${group(row(1, "muted") + row(2, "") + row(3, "attention"))}
+      ${group(row(4, "muted") + row(5, "danger") + row(6, "danger"))}
+    </div>`);
+  feature("github-notifications-priority-sort").run();
+  await settle();
+  const ids = () => [...box.querySelectorAll(".js-notifications-group")].map((g) => [...g.querySelectorAll("li")].map((li) => li.id.slice(1)).join(""));
+  const item = box.querySelector(".tweaks-sort-priority");
+  assert(item, "Priority is in GitHub's menu");
+  eq(ids(), ["123", "456"], "GitHub's order until it is picked");
+
+  item.click();
+  await settle();
+  eq(ids(), ["564", "321"], "red first, grey last, and the group with red on top");
+  eq([...box.querySelectorAll("[role=menuitemradio]")].map((b) => b.getAttribute("aria-checked")), ["false", "false", "true"], "Priority checked");
+  eq(box.querySelector(".Button-label > span:not(.color-fg-muted)").textContent, "Priority", "the button says so");
+
+  // A label that loads later moves its row.
+  box.querySelector("#p2").insertAdjacentHTML("beforeend", '<span class="tweaks-status tweaks-status-danger">x</span>');
+  await settle();
+  eq(ids(), ["231", "564"], "re-sorted when a label arrives; both groups now hold red, so GitHub's group order");
+
+  box.querySelectorAll("[role=menuitemradio]")[0].click();
+  await settle();
+  eq(ids(), ["123", "456"], "GitHub's own order back");
+  eq(localStorage.getItem("tweaks-notifications-sort"), null, "and remembered off");
+  eq(box.querySelector(".Button-label > span:not(.color-fg-muted)").textContent, "Newest to oldest", "label back");
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- load new notifications automatically

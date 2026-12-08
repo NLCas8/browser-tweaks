@@ -65,8 +65,8 @@ Tweaks.register({
       const old = list();
       // You may have started something while the page loaded.
       if (!fresh || !old || inYourWay()) return false;
-      // Our own parts in the list, such as the search bar, stay where they
-      // are, so they do not flicker or lose what you typed.
+      // Our own parts in the list, such as the column headings, stay where
+      // they are, so they do not flicker.
       const ours = [...old.children].filter((el) => [...el.classList].some((c) => c.startsWith("tweaks-")));
       old.replaceChildren(...ours, ...[...fresh.childNodes].map((n) => document.adoptNode(n)));
       for (const part of PARTS) {
