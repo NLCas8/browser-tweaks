@@ -27,6 +27,7 @@
       "matches": ["https://github.com/*"],
       "js": [
         "src/core.js",
+        "src/github.js",
         "src/features/github-rich-diff.js",
         "src/features/github-collapse-unchanged.js",
         "src/features/github-rich-diff-contrast.js",
