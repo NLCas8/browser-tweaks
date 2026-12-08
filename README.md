@@ -26,7 +26,7 @@ default and easier to read.
 
 ### GitHub: notifications
 
-These work on your inbox at [github.com/notifications](https://github.com/notifications), except the dot on the tab icon, which works on every GitHub page.
+These work on your inbox at [github.com/notifications](https://github.com/notifications).
 
 | Tweak | What it does |
 |---|---|
@@ -35,7 +35,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 | Status instead of reason | Replaces GitHub's reason on the right (such as "review requested") with one colored label that says what the notification needs from you now. Red: Review requested, Re-review requested, Changes requested, Mentioned you, New reply to you, Assigned to you. Green: Ready to merge. Amber: Team review requested, Merge conflict, new commits or new comments since your last action. Grey: Waiting on others, "Reviewed by" someone else when your team was asked, Merged, Closed, Draft. GitHub's reason stays in the label's tooltip, and shows as before when none of these apply. Needs the GitHub token. |
 | Author column | Shows the author of each pull request or issue as its own column (a small avatar that links to their profile), between the status and GitHub's avatars. The author is left out of GitHub's avatars, so those show only the other people. The space for the avatar is kept free while it loads, so the row does not jump. Needs the GitHub token. |
 | Column headings | Adds one row of headings above the list: Notification, What's new, Status, Author, People and Updated, each placed over its column. A heading whose column is not there (such as What's new without a token) is left out. Hidden on narrow screens. |
-| Dot on the tab icon for unread notifications | On every GitHub page, adds a blue dot to the tab's icon while you have unread notifications, so you can see it from any GitHub tab. GitHub's own icon stays underneath, also the check status icon on pull requests. Needs no token. |
+| Dot on the tab icon for unread notifications | On the notifications page, adds a blue dot to the tab's icon while you have unread notifications, so a pinned or background notifications tab shows when something new came in. Other GitHub tabs keep GitHub's own icon. Needs no token. |
 | Sort by priority | Adds "Priority" to GitHub's own "Sort by" menu. Notifications that need you (red status) come first, then amber, green, rows without a label, and grey (nothing to do) last. Repository groups are sorted by their most urgent row. Rows do not move while the mouse is over the list. Your choice is remembered in this browser; picking one of GitHub's own orders turns it off. Uses the labels of "Status instead of reason". |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" action (in the "..." menu of the bar GitHub shows for ticked rows). It waits while you have rows ticked yourself. |
 | Mark Dependabot pull requests as done | Marks notifications for pull requests opened by Dependabot as done with GitHub's own "Done" button, so they leave your inbox (you can still find them under Done). Read and unread rows both count, whatever the title. It waits while you have rows ticked yourself. **Off by default.** Needs the GitHub token, to look up who opened each pull request. |
