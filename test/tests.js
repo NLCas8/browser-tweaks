@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -961,6 +961,53 @@ test("status: replaces GitHub's reason, which stays in the tooltip", async () =>
   eq(two.querySelector(".tweaks-status"), null, "nothing to say: no label");
   assert(!two.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "and GitHub's reason stays");
   stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- load new notifications automatically
+
+test("auto refresh: clicks GitHub's new notification notice, but not in your way", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  feature("github-notifications-auto-refresh").run();
+  const box = fixture(`<ul>${notification(1, "Old one", "octicon-git-pull-request")}</ul><input type="text" id="typing">`);
+  let clicks = 0;
+  const addNotice = () => {
+    const a = document.createElement("a");
+    a.href = "#";
+    a.innerHTML = "<span>2 new notifications</span>";
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      clicks++;
+    });
+    box.prepend(a);
+    return a;
+  };
+
+  // A ticked row: it waits, and goes ahead once you untick it.
+  const row = box.querySelector("li input");
+  row.click();
+  addNotice();
+  await settle();
+  eq(clicks, 0, "waits while a row is ticked");
+  row.click();
+  await settle(3300);
+  eq(clicks, 1, "clicks once the row is unticked");
+
+  // Not again while GitHub is still loading.
+  box.append(document.createElement("p"));
+  await settle();
+  eq(clicks, 1, "one click per notice while it loads");
+
+  // Typing in a field: it waits.
+  box.querySelector("a").remove();
+  await settle(10000); // past the loading pause
+  box.querySelector("#typing").focus();
+  addNotice();
+  await settle();
+  eq(clicks, 1, "waits while you type");
+  box.querySelector("#typing").blur();
+  await settle(3300);
+  eq(clicks, 2, "then clicks");
   document.getElementById("fixtures").innerHTML = "";
 });
 

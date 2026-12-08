@@ -37,6 +37,7 @@
         "src/features/github-notifications-status.js",
         "src/features/github-notifications-auto-read.js",
         "src/features/github-notifications-dependabot-done.js",
+        "src/features/github-notifications-auto-refresh.js",
         "src/main.js"
       ],
       "run_at": "document_idle"
