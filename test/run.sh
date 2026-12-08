@@ -9,7 +9,7 @@ page="file://$(cd "$(dirname "$0")" && pwd)/test.html"
 # --no-sandbox lets it run as root on Linux (containers, CI); it only opens a local page.
 # The virtual time budget lets timers run without waiting in real time, so
 # the retry tests take seconds of page time but finish at once.
-out=$("$chrome" --headless --no-sandbox --disable-gpu --virtual-time-budget=60000 \
+out=$("$chrome" --headless --no-sandbox --disable-gpu --virtual-time-budget=120000 \
   --dump-dom "$page" 2>/dev/null)
 
 results=$(printf '%s\n' "$out" |

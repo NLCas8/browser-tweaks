@@ -993,10 +993,12 @@ test("auto refresh: clicks GitHub's new notification notice, but not in your way
   await settle(3300);
   eq(clicks, 1, "clicks once the row is unticked");
 
-  // Not again while GitHub is still loading.
+  // Not again while GitHub is still loading, but again if the notice stays.
   box.append(document.createElement("p"));
   await settle();
   eq(clicks, 1, "one click per notice while it loads");
+  await settle(12500); // no page change in between; checks run every 3 seconds
+  eq(clicks, 2, "clicks again when the notice is still there after ten seconds");
 
   // Typing in a field: it waits.
   box.querySelector("a").remove();
@@ -1004,10 +1006,10 @@ test("auto refresh: clicks GitHub's new notification notice, but not in your way
   box.querySelector("#typing").focus();
   addNotice();
   await settle();
-  eq(clicks, 1, "waits while you type");
+  eq(clicks, 2, "waits while you type");
   box.querySelector("#typing").blur();
   await settle(3300);
-  eq(clicks, 2, "then clicks");
+  eq(clicks, 3, "then clicks");
   document.getElementById("fixtures").innerHTML = "";
 });
 

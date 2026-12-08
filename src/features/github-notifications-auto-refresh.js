@@ -7,8 +7,9 @@
 //
 // It waits while that would get in your way: while you have rows ticked,
 // while you are typing in a field, and while the mouse is over the list
-// (rows moving under the pointer could make you click the wrong one). It
-// checks again every few seconds.
+// (rows moving under the pointer could make you click the wrong one). As
+// long as the notice is shown, it checks again every few seconds, and it
+// clicks the same notice at most once every ten seconds while GitHub loads.
 //
 // Markup: the notice is found by its text ("N new notification(s)"), and
 // the link or button around it is clicked.
@@ -49,11 +50,11 @@ Tweaks.register({
     function check() {
       timer = null;
       const el = notice();
-      if (!el || Date.now() - clickedAt < LOADING_MS) return;
-      if (inYourWay()) {
-        timer = setTimeout(check, RETRY_MS);
-        return;
-      }
+      if (!el) return;
+      // Keep checking while the notice is shown, also if the page does not
+      // change again.
+      timer = setTimeout(check, RETRY_MS);
+      if (Date.now() - clickedAt < LOADING_MS || inYourWay()) return;
       clickedAt = Date.now();
       el.click();
     }
