@@ -536,6 +536,25 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
   document.getElementById("fixtures").innerHTML = "";
 });
 
+test("notifications: GitHub's bar stays hidden while a button is pressed for you", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div class="js-notifications-mark-selected-actions">
+    <div class="js-notification-bulk-action"><button>Done</button></div></div>
+    <ul>${notification(1, "Add login page", "octicon-git-merge")}</ul>`);
+  const bar = box.querySelector(".js-notifications-mark-selected-actions");
+  const seen = [];
+  box.querySelector("button").addEventListener("click", () => {
+    seen.push(getComputedStyle(bar).visibility);
+    setTimeout(() => box.querySelector("li").remove(), 50); // GitHub removes the row
+  });
+  assert(GitHub.pressBulk([box.querySelector("li input")], ["Done"]), "started");
+  eq(getComputedStyle(bar).visibility, "hidden", "hidden right away, before GitHub shows it");
+  await settle(400);
+  eq(seen, ["hidden"], "still hidden when Done is pressed");
+  eq(getComputedStyle(bar).visibility, "visible", "back once the row is gone");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
 // ---------------------------------------------------------------- what's new in notifications
 
 // Answers fetch calls to api.github.com from `routes`: { path: { body, link, status } }.
@@ -735,7 +754,10 @@ function depsPage({ withButton = true, checkedByUser = false } = {}) {
     <button>Mark as read</button></li>`;
   return fixture(`
     <button style="display:none">Mark as read</button>
-    ${withButton ? '<div class="bar js-notification-bulk-action"><button>Mark as read</button></div>' : ""}
+    <div style="display:none"><details><div class="dropdown-menu" style="display:none">
+      <div class="js-notification-bulk-action"><button>Mark as read</button></div></div></details></div>
+    ${withButton ? `<div class="bar"><details><summary>...</summary><div class="dropdown-menu" style="display:none">
+      <div class="js-notification-bulk-action"><button>Mark as read</button></div></div></details></div>` : ""}
     <ul>
       ${row("a", "chore(deps): bump uvicorn from 0.54.0 to 0.55.0")}
       ${row("b", "Chore(deps-dev): bump ty")}
@@ -751,9 +773,14 @@ test("auto read: ticks unread dependency updates and presses Mark as read", asyn
   const box = depsPage();
   const pressed = [];
   for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed.push([b.closest(".bar") ? "bar" : "other", tickedIds(box)]));
+  // Like GitHub: the rows turn read but stay ticked.
+  box.querySelector(".bar button").addEventListener("click", () =>
+    setTimeout(() => box.querySelectorAll("li:has(input:checked)").forEach((li) => li.classList.replace("notification-unread", "notification-read")), 50));
   feature("github-notifications-auto-read").run();
   await settle();
-  eq(pressed, [["bar", ["a", "b"]]], "only the shown bar button, with the two unread updates ticked");
+  eq(pressed, [["bar", ["a", "b"]]], "only the button in the shown bar's closed menu, with the two unread updates ticked");
+  await settle(300);
+  eq(tickedIds(box), [], "unticked again once GitHub marked them read");
 });
 
 test("auto read: waits while you have rows ticked, and untick when there is no button", async () => {
@@ -901,6 +928,8 @@ const ev = {
 const code = (id, who, t, inReplyTo) => ({ id, in_reply_to_id: inReplyTo, user: { login: who }, created_at: at(t) });
 const pr = (extra = {}) => ({ state: "open", user: { login: "alice" }, requested_reviewers: [], assignees: [], ...extra });
 
+const teamAsk = (slug, ago) => ({ event: "review_requested", actor: { login: "x" }, requested_team: { slug }, created_at: at(ago) });
+
 test("status: picks the most urgent label", () => {
   const status = feature("github-notifications-status").status;
   const cases = [
@@ -925,6 +954,11 @@ test("status: picks the most urgent label", () => {
     ["waiting on others", { details: pr(), events: [ev.commented("bob", -90), ev.reviewed("me", "approved", -10)] }, "Waiting on others"],
     ["draft", { details: pr({ draft: true }), events: [ev.commented("bob", -10)] }, "Draft"],
     ["nothing to say keeps GitHub's reason", { details: pr(), events: [ev.commented("bob", -10)] }, null],
+    ["team review requested", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, "Team review requested"],
+    ["team requested, but not my team", { reason: "subscribed", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, null],
+    ["team requested again after my review", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -90), ev.reviewed("me", "approved", -50), teamAsk("t", -10)] }, "Team review requested"],
+    ["a review from before the team was asked does not count", { reason: "review requested", details: pr(), events: [ev.reviewed("bob", "approved", -90), teamAsk("t", -50)] }, null],
+    ["my team was asked, someone else reviewed", { reason: "review requested", details: pr(), events: [teamAsk("t", -90), ev.reviewed("bob", "approved", -50), ev.reviewed("ann", "commented", -10)] }, "Reviewed by ann"],
   ];
   for (const [name, input, want] of cases) {
     const got = status({ me: "me", isPull: true, events: [], comments: [], ...input });

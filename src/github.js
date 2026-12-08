@@ -139,9 +139,12 @@ var GitHub = (() => {
   }
 
   // A shown button in GitHub's bulk bar with one of these labels.
+  // GitHub keeps some actions, such as "Mark as read", in a "..." menu of
+  // the bar. A button in a closed menu counts when the menu itself is shown.
   function bulkButton(labels) {
+    const shown = (b) => (b.closest(".dropdown-menu")?.parentElement ?? b).offsetParent !== null;
     return [...document.querySelectorAll(`${BULK_ACTION} button`)].find(
-      (b) => labels.includes(b.textContent.trim()) && b.offsetParent !== null
+      (b) => labels.includes(b.textContent.trim()) && shown(b)
     );
   }
 
@@ -153,10 +156,49 @@ var GitHub = (() => {
   // row is ticked (by you, or by another feature that is still busy), so it
   // never mixes into a selection. When it started, onDone(pressed) is called
   // at the end, with whether the button was found and pressed.
+  //
+  // Ticking rows makes GitHub swap "Select all" for "N selected" and show its
+  // bar of bulk buttons (Done, Unsubscribe and so on). While a feature drives
+  // that bar, it is kept out of sight with visibility: hidden, which still
+  // lets the button be clicked, until GitHub has handled the rows (they are
+  // gone or unticked), for at most HIDE_MS.
+  const HIDE_MS = 5000;
+  const HIDING = "tweaks-bulk-hidden";
+  let styled = false;
+  let press = 0;
+  function hideBar() {
+    if (!styled) {
+      styled = true;
+      Tweaks.addStyle(`
+        html.${HIDING} .js-notifications-mark-selected-actions { visibility: hidden !important; }
+        html.${HIDING} .js-count-selected-text { display: none !important; }
+        html.${HIDING} .js-select-all-text { display: inline !important; }
+      `);
+    }
+    press++; // only the latest press shows the bar again
+    document.documentElement.classList.add(HIDING);
+  }
+  // A row is handled when GitHub removed it ("Done") or changed its state
+  // ("Mark as read" keeps the row, and its tick). Rows still ticked then are
+  // unticked, so they do not stay selected.
+  function showBarWhenDone(boxes) {
+    const mine = press;
+    const until = Date.now() + HIDE_MS;
+    const before = new Map(boxes.map((b) => [b, rowOf(b)?.className]));
+    const handled = (b) => !b.isConnected || !b.checked || rowOf(b)?.className !== before.get(b);
+    const wait = () => {
+      if (!boxes.every(handled) && Date.now() <= until) return setTimeout(wait, 100);
+      for (const b of boxes) if (b.isConnected && b.checked) b.click();
+      if (mine === press) document.documentElement.classList.remove(HIDING);
+    };
+    wait();
+  }
+
   let busy = false;
   function pressBulk(boxes, labels, onDone = () => {}) {
     if (busy || rowBoxes().some((b) => b.checked)) return false;
     busy = true;
+    hideBar();
     for (const b of boxes) b.click(); // a click, so GitHub's script shows its bar
     let waits = 0;
     const look = () => {
@@ -165,6 +207,7 @@ var GitHub = (() => {
       else if (++waits < 20) return setTimeout(look, 50);
       else for (const b of boxes) if (b.checked) b.click();
       busy = false;
+      showBarWhenDone(boxes);
       onDone(Boolean(button));
     };
     setTimeout(look, 50);
