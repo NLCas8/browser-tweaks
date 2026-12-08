@@ -1067,8 +1067,11 @@ test("columns: a heading over each column, before the first group", async () => 
   assert(near(rect(spans[4]).right, q(".flex-md-row-reverse").right), "Updated ends where the time ends");
 
   // A width change without new elements, as when the status hides GitHub's reason.
+  // The size watcher only reports when the browser draws a frame, which the
+  // headless test browser often skips, so a resize event stands in for it.
   box.querySelector(".flex-md-row-reverse").style.width = "400px";
-  await settle(500);
+  window.dispatchEvent(new Event("resize"));
+  await settle(100);
   assert(near(rect(spans[0]).left, q("a.notification-list-item-link").left), "still over the title");
   assert(near(rect(spans[1]).left, q(".tweaks-activity").left), "What's new follows its column");
   assert(near(rect(spans[3]).left + rect(spans[3]).width / 2, q(".AvatarStack").left + q(".AvatarStack").width / 2), "People follows the avatars");
