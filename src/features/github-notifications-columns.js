@@ -67,15 +67,15 @@ Tweaks.register({
         header ??= build();
         group.before(header);
       }
-      watch(header);
+      const inUse = [header];
       const base = header.getBoundingClientRect();
-      if (!base.width) return; // hidden on narrow screens
+      if (!base.width) return watchOnly(inUse); // hidden on narrow screens
       COLUMNS.forEach((c, i) => {
         const span = header.children[i];
         // The first row that has this column, since not every row has
         // avatars or a "What's new" list.
         const el = rows.map((row) => c.find(row)).find((e) => e?.getBoundingClientRect().width);
-        watch(el);
+        inUse.push(el);
         const box = el?.getBoundingClientRect();
         span.hidden = !box?.width;
         if (span.hidden) return;
@@ -90,18 +90,22 @@ Tweaks.register({
           span.style.transform = "translateX(-50%)";
         }
       });
+      watchOnly(inUse);
     }
 
     // Column widths also change without elements being added, for example
     // when the status label hides GitHub's reason with a class. So the
     // measured parts are watched for size changes too.
-    const watched = new WeakSet();
+    // Only the parts in use are watched: others are let go, so rows that
+    // GitHub removed are not kept. Watching an element reports it once,
+    // so parts already watched are not watched again (that would loop).
+    let watched = new Set();
     const sizes = new ResizeObserver(() => requestAnimationFrame(place));
-    function watch(el) {
-      if (el && !watched.has(el)) {
-        watched.add(el);
-        sizes.observe(el);
-      }
+    function watchOnly(els) {
+      const now = new Set(els.filter(Boolean));
+      for (const el of watched) if (!now.has(el)) sizes.unobserve(el);
+      for (const el of now) if (!watched.has(el)) sizes.observe(el);
+      watched = now;
     }
 
     Tweaks.onDomChange(place);
