@@ -1,15 +1,19 @@
 // GitHub: a dot on the tab icon when you have unread notifications.
 //
-// On every GitHub page, the tab's icon gets a blue dot while you have unread
-// notifications, so you can see it from any tab. GitHub's own icon is kept
-// underneath, also when GitHub changes it (on a pull request it shows the
-// state of the checks). It needs no token: GitHub's header already knows.
+// On the notifications page, the tab's icon gets a blue dot while you have
+// unread notifications, so a pinned or background notifications tab shows
+// when something new came in. Other GitHub tabs keep GitHub's own icon.
+// GitHub's icon is kept underneath the dot, also when GitHub changes it. It
+// needs no token: GitHub's header already knows.
 //
 // Markup: the header's notifications button is
 // "#global-nav-notifications-button". Its tooltip (found through
 // aria-labelledby) says "You have no unread notifications" or that you have
 // unread ones. The older header has ".notification-indicator .mail-status",
 // with the class "unread". The tab icons are the link[rel~="icon"] elements.
+// The notifications page is told apart by its search box,
+// "#notifications-search-input", or by notification rows, since GitHub
+// changes pages without a full reload.
 
 // Whether you have unread notifications, or null when the page does not say.
 function githubHasUnread(doc = document) {
@@ -27,7 +31,7 @@ Tweaks.register({
   id: "github-unread-favicon",
   name: "Dot on the tab icon for unread notifications",
   section: "github-notifications",
-  description: "On every GitHub page, adds a blue dot to the tab's icon while you have unread notifications.",
+  description: "On the notifications page, adds a blue dot to the tab's icon while you have unread notifications.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   hasUnread: githubHasUnread,
@@ -81,7 +85,9 @@ Tweaks.register({
 
     let busy = false;
     async function update() {
-      const unread = githubHasUnread();
+      const onNotifications = Boolean(document.getElementById("notifications-search-input")) || GitHub.rowBoxes().length > 0;
+      // Elsewhere GitHub's own icon is put back.
+      const unread = onNotifications ? githubHasUnread() : false;
       if (unread === null || busy) return;
       busy = true;
       try {
