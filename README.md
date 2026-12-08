@@ -32,6 +32,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 |---|---|
 | Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
 | What's new | Under each unread notification, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
+| Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" button. It waits while you have rows ticked yourself. |
 
 ## Install
 
