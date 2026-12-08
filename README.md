@@ -33,6 +33,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 | Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
 | What's new | Under each unread notification, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" button. It waits while you have rows ticked yourself. |
+| Mark Dependabot pull requests as done | Marks notifications for pull requests opened by Dependabot as done with GitHub's own "Done" button, so they leave your inbox (you can still find them under Done). Read and unread rows both count, whatever the title. It waits while you have rows ticked yourself. **Off by default.** Needs the GitHub token, to look up who opened each pull request. |
 
 ## Install
 
@@ -45,7 +46,7 @@ Brave).
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the folder that holds `manifest.json`.
 5. Click the extension's toolbar icon to open the options page. All tweaks
-   are on by default.
+   are on by default, except "Mark Dependabot pull requests as done".
 
 To update, get the new files, then click the reload icon on the extension
 card and reload the GitHub page.
@@ -56,8 +57,8 @@ The extension only runs on `github.com`, and its only extension permission
 is `storage` (to save your settings). Your on and off choices are saved with
 Chrome sync, so they follow you to other computers where you are signed in.
 
-Only "What's new" talks to anything outside the page, and only if you save a
-token:
+Only "What's new" and "Mark Dependabot pull requests as done" talk to
+anything outside the page, and only if you save a token:
 
 - **What token:** a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
   that can only read. Under Repository permissions, set Issues and Pull
@@ -68,9 +69,12 @@ token:
   not synced. Page scripts on github.com cannot read it.
 - **Where it is sent:** only to `https://api.github.com`. The code refuses
   any other address, also when a link in an API answer points elsewhere.
-- **What it reads:** your own login (`/user`, to leave out your own events),
-  and the timeline and code comments of each unread pull request or issue on
-  the page.
+- **What it reads:** for "What's new", your own login (`/user`, to leave
+  out your own events), and the timeline and code comments of each unread
+  pull request or issue on the page. For the Dependabot tweak, who opened
+  each pull request on the page (`/repos/{owner}/{repo}/pulls/{number}`).
+  The token is read-only, so neither can change anything. Marking as read
+  or done is done by pressing GitHub's own buttons on the page.
 
 Nothing else leaves your browser. There is no tracking and no server of our
 own.
@@ -78,7 +82,9 @@ own.
 ## How it works
 
 Each tweak is a "feature" file in [`src/features/`](src/features/) that
-registers itself with [`src/core.js`](src/core.js).
+registers itself with [`src/core.js`](src/core.js). The GitHub features
+share [`src/github.js`](src/github.js) for API calls (at most four at once)
+and for ticking notification rows and pressing GitHub's bulk buttons.
 [`src/main.js`](src/main.js) runs the ones that are on. Features watch the
 page for changes, because GitHub swaps content without a full reload.
 

@@ -27,13 +27,11 @@ Tweaks.register({
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   async run() {
-    const API = "https://api.github.com";
-    const ROW_CHECKBOX = 'input[type="checkbox"][name="notification_ids[]"]';
     const SHOW = 3;
     // Events a few seconds after the update time still belong to it.
     const SLACK_MS = 5000;
 
-    const { githubToken: token } = await chrome.storage.local.get("githubToken");
+    const token = await GitHub.token();
     if (!token) return;
 
     Tweaks.addStyle(`
@@ -44,33 +42,7 @@ Tweaks.register({
       .tweaks-activity strong { color: var(--fgColor-default, inherit); }
     `);
 
-    // No extension permission is needed for api.github.com: github.com pages
-    // may call it, and it allows requests from any site. If either changes,
-    // rows show the "Could not load" message.
-    //
-    // At most MAX_REQUESTS run at once. A page with many unread rows would
-    // otherwise send a burst of calls, which can trip GitHub's secondary
-    // rate limit (403).
-    const MAX_REQUESTS = 4;
-    let running = 0;
-    const waiting = [];
-    async function api(path) {
-      const url = path.startsWith("http") ? path : API + path;
-      // The token goes to GitHub's API only, also when a next page link says otherwise.
-      if (!url.startsWith(`${API}/`)) throw new Error("a link outside GitHub's API");
-      if (running >= MAX_REQUESTS) await new Promise((resolve) => waiting.push(resolve));
-      running++;
-      try {
-        const res = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
-        });
-        if (!res.ok) throw new Error(`GitHub said ${res.status}`);
-        return { data: await res.json(), link: res.headers.get("link") ?? "" };
-      } finally {
-        running--;
-        waiting.shift()?.();
-      }
-    }
+    const api = (path) => GitHub.api(path, token);
 
     let me = null;
     const whoAmI = () => (me ??= api("/user").then((r) => r.data.login, () => ""));
@@ -215,7 +187,7 @@ Tweaks.register({
     }
 
     Tweaks.onDomChange(() => {
-      for (const box of document.querySelectorAll(ROW_CHECKBOX)) {
+      for (const box of GitHub.rowBoxes()) {
         const row = box.closest("li") ?? box.parentElement;
         if (!row || !row.classList.contains("notification-unread")) continue;
         const info = rowInfo(row);

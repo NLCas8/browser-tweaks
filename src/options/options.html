@@ -49,7 +49,8 @@
           <div class="token">
             <h4>GitHub token</h4>
             <p class="hint">
-              Only needed for "What's new". Create a
+              Needed for "What's new" and "Mark Dependabot pull requests as
+              done". Create a
               <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a>
               that can only read. Pick as resource owner yourself or the
               organization whose private repositories you want covered (an
@@ -77,6 +78,7 @@
 
     <!-- Load the core and every feature so this page can list them. -->
     <script src="../core.js"></script>
+    <script src="../github.js"></script>
     <script src="../features/github-rich-diff.js"></script>
     <script src="../features/github-collapse-unchanged.js"></script>
     <script src="../features/github-rich-diff-contrast.js"></script>
@@ -84,6 +86,7 @@
     <script src="../features/github-notifications-search.js"></script>
     <script src="../features/github-notifications-activity.js"></script>
     <script src="../features/github-notifications-auto-read.js"></script>
+    <script src="../features/github-notifications-dependabot-done.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
