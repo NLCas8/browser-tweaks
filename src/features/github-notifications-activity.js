@@ -57,36 +57,14 @@ Tweaks.register({
       }
     `);
 
-    const api = (path) => GitHub.api(path, token);
+    const whoAmI = () => GitHub.login(token);
+    const timeline = (info) => GitHub.timeline(info, token);
 
-    let me = null;
-    const whoAmI = () => (me ??= api("/user").then((r) => r.data.login, () => ""));
-
-    // The timeline is oldest first, 100 per page, so the newest events are on
-    // the last page. The page before it is read too, in case the last one
-    // holds only a few.
-    async function timeline(repo, num) {
-      const first = await api(`/repos/${repo}/issues/${num}/timeline?per_page=100`);
-      const last = /<([^>]+)>;\s*rel="last"/.exec(first.link)?.[1];
-      if (!last) return first.data;
-      const lastUrl = new URL(last);
-      const page = Number(lastUrl.searchParams.get("page"));
-      const urls = [lastUrl.href];
-      if (page > 2) {
-        const before = new URL(lastUrl);
-        before.searchParams.set("page", page - 1);
-        urls.unshift(before.href);
-      }
-      const pages = await Promise.all(urls.map((u) => api(u).then((r) => r.data)));
-      return (page === 2 ? [first.data] : []).concat(pages).flat();
-    }
-
-    // Replies to code comments are not in the timeline, so pull requests also
-    // read the code comments of the last day. Comments that belong to a
-    // review already in the timeline are left out, to not show them twice.
-    async function codeComments(repo, num, updated, events) {
-      const since = new Date(updated - 24 * 3600 * 1000).toISOString();
-      const { data } = await api(`/repos/${repo}/pulls/${num}/comments?since=${since}&per_page=100`);
+    // Pull requests also show their recent code comments, which are not in
+    // the timeline. Comments that belong to a review already in the timeline
+    // are left out, to not show them twice.
+    async function codeComments(info, events) {
+      const data = await GitHub.codeComments(info, token);
       const reviews = new Set(events.filter((e) => e.event === "reviewed").map((e) => e.id));
       return data
         .filter((c) => !reviews.has(c.pull_request_review_id))
@@ -163,24 +141,21 @@ Tweaks.register({
       return { time, who, text };
     }
 
-    async function whatsNew({ repo, num, isPull, updated }) {
+    async function whatsNew(info) {
       const login = await whoAmI();
-      const events = await timeline(repo, num);
-      if (isPull) events.push(...(await codeComments(repo, num, updated, events)));
+      // A copy, since the cached timeline is shared with other features.
+      const events = [...(await timeline(info))];
+      if (info.isPull) events.push(...(await codeComments(info, events)));
       return events
         .map((e) => describe(e, login))
-        .filter((d) => d && d.who !== login && d.time <= updated + SLACK_MS)
+        .filter((d) => d && d.who !== login && d.time <= info.updated + SLACK_MS)
         .sort((a, b) => a.time - b.time)
         .slice(-SHOW);
     }
 
     function rowInfo(row) {
-      const link = row.querySelector('a[href*="/pull/"], a[href*="/issues/"]');
-      const time = row.querySelector("relative-time[datetime]")?.getAttribute("datetime");
-      if (!link || !time) return null;
-      const m = /^\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/.exec(new URL(link.href, location.href).pathname);
-      if (!m) return null;
-      return { link, repo: m[1], isPull: m[2] === "pull", num: m[3], updated: Date.parse(time) };
+      const info = GitHub.itemOf(row);
+      return info && !Number.isNaN(info.updated) ? info : null;
     }
 
     async function show(info, list) {

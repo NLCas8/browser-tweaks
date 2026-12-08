@@ -43,6 +43,67 @@ var GitHub = (() => {
     }
   }
 
+  // ------------------------------------------------------------ cached data
+  //
+  // Several features need the same data for a row, so each request is made
+  // once per page and shared. Keys hold the time the row was updated, so a
+  // newer update loads again. A failed request is not kept.
+
+  const cache = new Map();
+  function cached(key, load) {
+    if (!cache.has(key)) {
+      cache.set(
+        key,
+        load().catch((err) => {
+          cache.delete(key);
+          throw err;
+        })
+      );
+    }
+    return cache.get(key);
+  }
+  const clearCache = () => cache.clear();
+
+  // Your own login, or "" when it cannot be read.
+  const login = (auth) => cached("login", () => api("/user", auth).then((r) => r.data.login)).catch(() => "");
+
+  // The last events of an issue or pull request, oldest first. The timeline
+  // is 100 events per page, so the newest are on the last page. The page
+  // before it is read too, in case the last one holds only a few.
+  function timeline({ repo, num, updated }, auth) {
+    return cached(`timeline ${repo}#${num}@${updated}`, async () => {
+      const first = await api(`/repos/${repo}/issues/${num}/timeline?per_page=100`, auth);
+      const last = /<([^>]+)>;\s*rel="last"/.exec(first.link)?.[1];
+      if (!last) return first.data;
+      const lastUrl = new URL(last);
+      const page = Number(lastUrl.searchParams.get("page"));
+      const urls = [lastUrl.href];
+      if (page > 2) {
+        const before = new URL(lastUrl);
+        before.searchParams.set("page", page - 1);
+        urls.unshift(before.href);
+      }
+      const pages = await Promise.all(urls.map((u) => api(u, auth).then((r) => r.data)));
+      return (page === 2 ? [first.data] : []).concat(pages).flat();
+    });
+  }
+
+  // Code comments of a pull request from the last day before its update.
+  // Replies to code comments are not in the timeline.
+  function codeComments({ repo, num, updated }, auth) {
+    return cached(`comments ${repo}#${num}@${updated}`, async () => {
+      const since = new Date(updated - 24 * 3600 * 1000).toISOString();
+      return (await api(`/repos/${repo}/pulls/${num}/comments?since=${since}&per_page=100`, auth)).data;
+    });
+  }
+
+  // The pull request or issue itself: author, state, assignees, and for
+  // pull requests the requested reviewers, draft and mergeable.
+  function details({ repo, num, isPull, updated }, auth) {
+    const path = `/repos/${repo}/${isPull ? "pulls" : "issues"}/${num}`;
+    return cached(`details ${repo}#${num}@${updated}`, async () => (await api(path, auth)).data);
+  }
+
   // ---------------------------------------------------------- notifications
   //
   // Markup: each notification is a row holding a checkbox named
@@ -65,12 +126,15 @@ var GitHub = (() => {
   // the row can hold other text, such as the "what's new" list.
   const linkOf = (row) => row.querySelector('a[href*="/pull/"], a[href*="/issues/"]');
 
-  // { repo: "owner/name", num: "12", isPull } for a row, or null.
+  // { repo: "owner/name", num: "12", isPull, link, updated } for a row, or
+  // null. updated is the time the row was last updated, in milliseconds, or
+  // NaN when the row shows none.
   function itemOf(row) {
     const link = linkOf(row);
     if (!link) return null;
     const m = /^\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/.exec(new URL(link.href, location.href).pathname);
-    return m && { repo: m[1], num: m[3], isPull: m[2] === "pull" };
+    const time = row.querySelector("relative-time[datetime]")?.getAttribute("datetime");
+    return m && { repo: m[1], num: m[3], isPull: m[2] === "pull", link, updated: Date.parse(time ?? "") };
   }
 
   // A shown button in GitHub's bulk bar with one of these labels.
@@ -116,5 +180,21 @@ var GitHub = (() => {
     return Tweaks.onDomChange(fn);
   }
 
-  return { API, token, api, ROW_CHECKBOX, rowBoxes, rowOf, linkOf, itemOf, pressBulk, onRowsChange };
+  return {
+    API,
+    token,
+    api,
+    clearCache,
+    login,
+    timeline,
+    codeComments,
+    details,
+    ROW_CHECKBOX,
+    rowBoxes,
+    rowOf,
+    linkOf,
+    itemOf,
+    pressBulk,
+    onRowsChange,
+  };
 })();
