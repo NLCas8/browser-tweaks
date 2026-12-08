@@ -1,0 +1,95 @@
+// GitHub: column headings on the notifications page.
+//
+// Adds one row of headings above the notifications list: Notification,
+// What's new, Status, People and Updated. Each heading is placed over its
+// column by measuring the first row that has that column, so it follows
+// GitHub's layout and the other tweaks (a heading whose column is on no row,
+// such as "What's new" without a token, is left out). It is measured again when the page or the
+// window size changes. On narrow screens, where GitHub stacks the parts of a
+// row, the headings are hidden.
+//
+// Markup: a row is "li.notifications-list-item". In it, the title link is
+// "a.notification-list-item-link", and the right column (time, avatars,
+// reason) is ".flex-md-row-reverse", with the avatars in ".AvatarStack".
+// The headings go right before the first ".js-notifications-group" box.
+
+Tweaks.register({
+  id: "github-notifications-columns",
+  name: "Column headings",
+  section: "github-notifications",
+  description: "Adds headings above the notifications list: Notification, What's new, Status, People and Updated.",
+  matches: (url) => url.hostname === "github.com",
+  defaultOn: true,
+  run() {
+    Tweaks.addStyle(`
+      .tweaks-notif-columns {
+        position: relative; height: 20px; margin-top: 12px;
+        font-size: 12px; font-weight: 600; color: var(--fgColor-muted, #8b949e);
+      }
+      .tweaks-notif-columns > span { position: absolute; top: 0; white-space: nowrap; }
+      .tweaks-notif-columns > span[hidden] { display: none; }
+      @media (max-width: 767px) { .tweaks-notif-columns { display: none; } }
+    `);
+
+    // Each heading: where its column is in a row, and which edge to line up
+    // with. GitHub's time is right aligned, the status label sits right
+    // against the avatars, and the avatars are lined up by their middle.
+    const COLUMNS = [
+      { text: "Notification", find: (row) => row.querySelector("a.notification-list-item-link"), align: "left" },
+      { text: "What's new", find: (row) => row.querySelector(".tweaks-activity"), align: "left" },
+      {
+        text: "Status",
+        find: (row) => row.querySelector(".flex-md-row-reverse .AvatarStack"),
+        align: "before",
+      },
+      { text: "People", find: (row) => row.querySelector(".flex-md-row-reverse .AvatarStack"), align: "center" },
+      { text: "Updated", find: (row) => row.querySelector(".flex-md-row-reverse"), align: "right" },
+    ];
+
+    function build() {
+      const header = document.createElement("div");
+      header.className = "tweaks-notif-columns";
+      header.setAttribute("aria-hidden", "true"); // GitHub's rows already say what each part is
+      for (const c of COLUMNS) {
+        const span = document.createElement("span");
+        span.textContent = c.text;
+        header.append(span);
+      }
+      return header;
+    }
+
+    function place() {
+      const group = document.querySelector(".js-notifications-group");
+      const rows = [...document.querySelectorAll(".js-notifications-group li.notifications-list-item")];
+      if (!group || !rows.length) return;
+      let header = document.querySelector(".tweaks-notif-columns");
+      if (header?.nextElementSibling !== group) {
+        header ??= build();
+        group.before(header);
+      }
+      const base = header.getBoundingClientRect();
+      if (!base.width) return; // hidden on narrow screens
+      COLUMNS.forEach((c, i) => {
+        const span = header.children[i];
+        // The first row that has this column, since not every row has
+        // avatars or a "What's new" list.
+        const box = rows.map((row) => c.find(row)?.getBoundingClientRect()).find((b) => b?.width);
+        span.hidden = !box?.width;
+        if (span.hidden) return;
+        const left = box.left - base.left;
+        const right = base.right - box.right;
+        span.style.left = span.style.right = span.style.transform = "";
+        if (c.align === "left") span.style.left = `${left}px`;
+        if (c.align === "right") span.style.right = `${right}px`;
+        if (c.align === "before") span.style.right = `${base.right - box.left}px`;
+        if (c.align === "center") {
+          span.style.left = `${left + box.width / 2}px`;
+          span.style.transform = "translateX(-50%)";
+        }
+      });
+    }
+
+    Tweaks.onDomChange(place);
+    window.addEventListener("resize", place);
+  },
+});

@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-columns", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -997,6 +997,42 @@ test("status: replaces GitHub's reason, which stays in the tooltip", async () =>
   eq(two.querySelector(".tweaks-status"), null, "nothing to say: no label");
   assert(!two.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "and GitHub's reason stays");
   stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- column headings
+
+test("columns: a heading over each column, before the first group", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div style="width: 1000px"><div class="Box js-notifications-group"><ul>
+    <li class="notifications-list-item"><div style="display: flex">
+      <div style="display: flex; flex: 1"><input type="checkbox" name="notification_ids[]" value="c1">
+        <a class="notification-list-item-link" style="flex: 1" href="https://github.com/o/r/pull/1">Title</a>
+        <ul class="tweaks-activity" style="flex: 0 0 300px"><li>bob commented</li></ul></div>
+      <div class="flex-md-row-reverse" style="display: flex; flex-direction: row-reverse; width: 300px">
+        <p class="note" style="margin: 0; width: 100px">yesterday</p>
+        <div class="AvatarStack" style="width: 60px">x</div>
+        <span class="tweaks-status">Waiting on others</span></div>
+    </div></li></ul></div></div>`);
+  feature("github-notifications-columns").run();
+  await settle();
+  const header = box.querySelector(".tweaks-notif-columns");
+  assert(header && header.nextElementSibling === box.querySelector(".js-notifications-group"), "right before the first group");
+  const spans = [...header.children];
+  eq(spans.map((s) => s.textContent), ["Notification", "What's new", "Status", "People", "Updated"], "the five headings");
+  const rect = (el) => el.getBoundingClientRect();
+  const near = (a, b) => Math.abs(a - b) < 1;
+  const q = (sel) => rect(box.querySelector(sel));
+  assert(near(rect(spans[0]).left, q("a.notification-list-item-link").left), "Notification lines up with the title");
+  assert(near(rect(spans[1]).left, q(".tweaks-activity").left), "What's new lines up with the list");
+  assert(near(rect(spans[2]).right, q(".AvatarStack").left), "Status ends where the avatars start");
+  const avatars = q(".AvatarStack");
+  assert(near((rect(spans[3]).left + rect(spans[3]).right) / 2, (avatars.left + avatars.right) / 2), "People is centered over the avatars");
+  assert(near(rect(spans[4]).right, q(".flex-md-row-reverse").right), "Updated ends where the time ends");
+
+  box.querySelector(".tweaks-activity").remove();
+  await settle();
+  assert(spans[1].hidden, "no What's new list: no heading for it");
   document.getElementById("fixtures").innerHTML = "";
 });
 
