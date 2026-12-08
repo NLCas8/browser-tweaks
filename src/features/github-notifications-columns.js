@@ -100,7 +100,9 @@ Tweaks.register({
     // GitHub removed are not kept. Watching an element reports it once,
     // so parts already watched are not watched again (that would loop).
     let watched = new Set();
-    const sizes = new ResizeObserver(() => requestAnimationFrame(place));
+    // Placing only moves the headings, which never changes the size of a
+    // watched part, so this does not loop.
+    const sizes = new ResizeObserver(() => place());
     function watchOnly(els) {
       const now = new Set(els.filter(Boolean));
       for (const el of watched) if (!now.has(el)) sizes.unobserve(el);
