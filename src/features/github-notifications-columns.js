@@ -4,9 +4,9 @@
 // What's new, Status, People and Updated. Each heading is placed over its
 // column by measuring the first row that has that column, so it follows
 // GitHub's layout and the other tweaks (a heading whose column is on no row,
-// such as "What's new" without a token, is left out). It is measured again when the page or the
-// window size changes. On narrow screens, where GitHub stacks the parts of a
-// row, the headings are hidden.
+// such as "What's new" without a token, is left out). It is measured again
+// when the page, the window size or a column's width changes. On narrow
+// screens, where GitHub stacks the parts of a row, the headings are hidden.
 //
 // Markup: a row is "li.notifications-list-item". In it, the title link is
 // "a.notification-list-item-link", and the right column (time, avatars,
@@ -67,13 +67,16 @@ Tweaks.register({
         header ??= build();
         group.before(header);
       }
+      const inUse = [header];
       const base = header.getBoundingClientRect();
-      if (!base.width) return; // hidden on narrow screens
+      if (!base.width) return watchOnly(inUse); // hidden on narrow screens
       COLUMNS.forEach((c, i) => {
         const span = header.children[i];
         // The first row that has this column, since not every row has
         // avatars or a "What's new" list.
-        const box = rows.map((row) => c.find(row)?.getBoundingClientRect()).find((b) => b?.width);
+        const el = rows.map((row) => c.find(row)).find((e) => e?.getBoundingClientRect().width);
+        inUse.push(el);
+        const box = el?.getBoundingClientRect();
         span.hidden = !box?.width;
         if (span.hidden) return;
         const left = box.left - base.left;
@@ -87,6 +90,22 @@ Tweaks.register({
           span.style.transform = "translateX(-50%)";
         }
       });
+      watchOnly(inUse);
+    }
+
+    // Column widths also change without elements being added, for example
+    // when the status label hides GitHub's reason with a class. So the
+    // measured parts are watched for size changes too.
+    // Only the parts in use are watched: others are let go, so rows that
+    // GitHub removed are not kept. Watching an element reports it once,
+    // so parts already watched are not watched again (that would loop).
+    let watched = new Set();
+    const sizes = new ResizeObserver(() => requestAnimationFrame(place));
+    function watchOnly(els) {
+      const now = new Set(els.filter(Boolean));
+      for (const el of watched) if (!now.has(el)) sizes.unobserve(el);
+      for (const el of now) if (!watched.has(el)) sizes.observe(el);
+      watched = now;
     }
 
     Tweaks.onDomChange(place);
