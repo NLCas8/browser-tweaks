@@ -1313,6 +1313,12 @@ test("hotkeys: arrows move, letters press GitHub's buttons for the highlighted r
   await settle(300);
   eq(pressed.length, 2, "nothing with Cmd held, or while typing");
 
+  box.querySelector("li.tweaks-hotkey-focus").style.display = "none"; // the search hides it
+  key("u");
+  await settle(300);
+  eq(pressed.length, 2, "nothing for a highlighted row that the search hid");
+  box.querySelector("li.tweaks-hotkey-focus").style.display = "";
+
   key("Escape");
   eq(focusedId(), null, "Esc removes the highlight");
   document.getElementById("fixtures").innerHTML = "";

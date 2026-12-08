@@ -13,7 +13,7 @@
 // The actions press GitHub's own buttons, so they do what GitHub does.
 // After done or unsubscribe the row leaves the list, and the highlight moves
 // to the next one. Rows hidden by the search are skipped. The keys do
-// nothing while you type in a field, or with Cmd, Ctrl or Alt held, so
+// nothing while you type in a field, or with Shift, Cmd, Ctrl or Alt held, so
 // browser shortcuts keep working. GitHub's own keys (j, k, x, e and so on)
 // keep working too.
 //
@@ -53,10 +53,15 @@ Tweaks.register({
       GitHub.rowBoxes()
         .map((b) => GitHub.rowOf(b))
         .filter((r) => r?.getClientRects().length);
-    const focused = () => document.querySelector(`li.${FOCUS}`);
+    // The highlighted row, while you can still see it: a row the search
+    // hid since is not acted on.
+    const focused = () => {
+      const row = document.querySelector(`li.${FOCUS}`);
+      return row?.getClientRects().length ? row : null;
+    };
 
     function focus(row) {
-      focused()?.classList.remove(FOCUS);
+      document.querySelector(`li.${FOCUS}`)?.classList.remove(FOCUS);
       if (!row) return;
       row.classList.add(FOCUS);
       row.scrollIntoView({ block: "nearest" });
@@ -73,7 +78,8 @@ Tweaks.register({
     function act({ labels, leaves }) {
       const ticked = GitHub.rowBoxes().filter((b) => b.checked);
       if (ticked.length) {
-        // Your own selection: GitHub's bar is already there.
+        // Your own selection: GitHub's bar is already there. The highlight
+        // is left as it is.
         GitHub.bulkButton(labels)?.click();
         return;
       }
@@ -99,15 +105,14 @@ Tweaks.register({
     }
 
     document.addEventListener("keydown", (e) => {
-      if (!onPage() || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+      if (!onPage() || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || typing(e.target)) return;
       const key = e.key;
       let handled = true;
       if (key === "ArrowDown") move(1);
       else if (key === "ArrowUp") move(-1);
       else if (key === "Enter" && focused()) GitHub.linkOf(focused())?.click();
       else if (key === "Escape" && focused()) focus(null);
-      else if (!e.shiftKey && ACTIONS[key] && focused()) act(ACTIONS[key]);
-      else if (!e.shiftKey && ACTIONS[key] && GitHub.rowBoxes().some((b) => b.checked)) act(ACTIONS[key]);
+      else if (ACTIONS[key] && (focused() || GitHub.rowBoxes().some((b) => b.checked))) act(ACTIONS[key]);
       else handled = false;
       if (handled) e.preventDefault();
     });
