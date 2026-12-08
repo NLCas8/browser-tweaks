@@ -15,8 +15,8 @@
 // it"), each reviewer's verdict, the commits, the comments, then the rest.
 // For example "robin pushed 4 commits" or "5 comments by ann and bob (1
 // mentions you)". Small events such as labels, project board changes and
-// cross-references are left out, unless nothing else happened. Every event
-// is in the tooltip. When nothing happened since your last action, the last
+// cross-references are left out, unless nothing else happened. The tooltip
+// lists every event that counts (up to the last 20). When nothing happened since your last action, the last
 // three events before it are listed instead.
 //
 // ponytail: GitHub's API does not accept fine-grained tokens for the
@@ -71,7 +71,14 @@ function summarizeActivity(items, lastMine, show = 3) {
   for (const i of of("verdict")) verdicts.set(i.who, i);
   if (verdicts.size) {
     const MARKS = { approved: "\u2713 ", "requested changes": "\u2717 " };
-    lines.push([...verdicts.values()].flatMap((i, n) => [n ? ", " : "", MARKS[i.verb] ?? "", { name: i.who }, ` ${i.verb}`]));
+    lines.push(
+      [...verdicts.values()].flatMap((i, n) => [
+        n ? ", " : "",
+        MARKS[i.verb] ?? "",
+        { name: i.who },
+        ` ${i.verb}${i.mentions ? " (mentions you)" : ""}`,
+      ])
+    );
   }
 
   const commits = of("commit");

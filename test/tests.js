@@ -687,13 +687,13 @@ test("what's new: sums up when more than three things happened", () => {
     item(7, "ann", "comment", "commented: @me look", { mentions: true }),
     item(8, "bob", "verdict", "requested changes: no", { verb: "requested changes" }),
     item(9, "bob", "comment", "commented on code: here"),
-    item(10, "ann", "verdict", "approved", { verb: "approved" }),
+    item(10, "ann", "verdict", "approved: @me nice", { verb: "approved", mentions: true }),
     item(11, "robin", "force_push", "force-pushed the branch"),
     item(12, "pat", "noise", "project v2 item status changed"),
     item(13, "ann", "comment", "commented: more"),
   ];
   const r = summarize(many, 3);
-  eq(text(r), ["\u2717 bob requested changes, \u2713 ann approved", "robin pushed 2 commits (force-pushed)", "3 comments by ann and bob (1 mentions you)"], "verdicts, commits, comments");
+  eq(text(r), ["\u2717 bob requested changes, \u2713 ann approved (mentions you)", "robin pushed 2 commits (force-pushed)", "3 comments by ann and bob (1 mentions you)"], "verdicts, commits, comments");
   assert(r.tip.startsWith("Since your last action:\nrobin pushed a commit: a"), "every event since my action in the tooltip");
   assert(!r.tip.includes("before my action") && !r.tip.includes("project v2"), "not older ones, nor small ones");
 
@@ -704,7 +704,7 @@ test("what's new: sums up when more than three things happened", () => {
   const crowd = ["a", "b", "c", "d"].map((who, i) => item(i + 1, who, "comment", "commented"));
   eq(text(summarize(crowd, 0)), ["4 comments by a, b and 2 others"], "many people");
   const quiet = summarize(many, 20);
-  eq(text(quiet), ["ann approved", "robin force-pushed the branch", "ann commented: more"], "nothing since my action: the last three before it");
+  eq(text(quiet), ["ann approved: @me nice", "robin force-pushed the branch", "ann commented: more"], "nothing since my action: the last three before it");
   assert(quiet.tip.startsWith("Latest activity:"), "and the tooltip says so");
 });
 
