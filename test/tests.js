@@ -489,6 +489,50 @@ test("notifications: new rows follow the search, and no bar without rows", async
   search.dispatchEvent(new Event("input"));
 });
 
+test("notifications: one button marks shown merged and closed PRs as done", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div class="js-notification-bulk-action"><button>Done</button></div>
+    <div class="Box"><div class="Box-header">
+    <label><input type="checkbox" data-check-all> Select all</label></div><ul>
+    ${notification(1, "Add login page", "octicon-git-merge")}
+    ${notification(2, "Fix login bug", "octicon-git-pull-request-closed")}
+    ${notification(3, "Update readme", "octicon-git-merge")}
+    ${notification(4, "Login tweaks", "octicon-git-pull-request")}
+  </ul></div>`);
+  await settle();
+  const markDone = [...box.querySelectorAll(".tweaks-notif-buttons button")].find((b) => b.textContent.includes("as done"));
+  assert(markDone, "the button is there");
+  const rows = [...box.querySelectorAll("li")];
+  const ticked = () => rows.filter((r) => r.querySelector("input").checked).map((r) => r.querySelector("input").value);
+  const pressed = [];
+  box.querySelector(".js-notification-bulk-action button").addEventListener("click", () => pressed.push(ticked()));
+
+  // You have a row ticked yourself: it refuses, so yours is not marked too.
+  rows[3].querySelector("input").click();
+  markDone.click();
+  await settle();
+  eq([pressed, markDone.textContent], [[], "Untick your rows first"], "refused");
+  rows[3].querySelector("input").click();
+
+  // Rows hidden by the search are left alone.
+  const search = box.querySelector(".tweaks-notif-bar input[type=search]");
+  search.value = "login";
+  search.dispatchEvent(new Event("input"));
+  markDone.click();
+  await settle();
+  eq(pressed, [["1", "2"]], "Done pressed with the shown merged and closed PRs ticked");
+  eq(markDone.textContent, "Marked 2 as done", "says what it did");
+
+  search.value = "nothing matches this";
+  search.dispatchEvent(new Event("input"));
+  for (const r of rows) if (r.querySelector("input").checked) r.querySelector("input").click();
+  markDone.click();
+  eq(markDone.textContent, "No merged or closed PRs", "says when there is nothing to do");
+  search.value = "";
+  search.dispatchEvent(new Event("input"));
+  document.getElementById("fixtures").innerHTML = "";
+});
+
 // ---------------------------------------------------------------- what's new in notifications
 
 // Answers fetch calls to api.github.com from `routes`: { path: { body, link, status } }.

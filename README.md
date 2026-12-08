@@ -30,7 +30,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 
 | Tweak | What it does |
 |---|---|
-| Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
+| Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. A third button, "Mark merged and closed as done", does both in one click with GitHub's own "Done" button. It skips rows the search hides, and refuses while you have rows ticked yourself. The search and buttons cover the page you are on. |
 | What's new | Under each notification, read or unread, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" button. It waits while you have rows ticked yourself. |
 | Mark Dependabot pull requests as done | Marks notifications for pull requests opened by Dependabot as done with GitHub's own "Done" button, so they leave your inbox (you can still find them under Done). Read and unread rows both count, whatever the title. It waits while you have rows ticked yourself. **Off by default.** Needs the GitHub token, to look up who opened each pull request. |

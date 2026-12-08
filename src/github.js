@@ -86,9 +86,10 @@ var GitHub = (() => {
   //
   // Returns true when it started. Returns false, and does nothing, while any
   // row is ticked (by you, or by another feature that is still busy), so it
-  // never mixes into a selection.
+  // never mixes into a selection. When it started, onDone(pressed) is called
+  // at the end, with whether the button was found and pressed.
   let busy = false;
-  function pressBulk(boxes, labels) {
+  function pressBulk(boxes, labels, onDone = () => {}) {
     if (busy || rowBoxes().some((b) => b.checked)) return false;
     busy = true;
     for (const b of boxes) b.click(); // a click, so GitHub's script shows its bar
@@ -99,6 +100,7 @@ var GitHub = (() => {
       else if (++waits < 20) return setTimeout(look, 50);
       else for (const b of boxes) if (b.checked) b.click();
       busy = false;
+      onDone(Boolean(button));
     };
     setTimeout(look, 50);
     return true;
