@@ -1,28 +1,93 @@
 # Browser Tweaks
 
-A personal Chrome extension with small tweaks for websites. Each tweak is a
-"feature" that can be turned on or off on the options page (click the toolbar
-icon).
+A small Chrome extension that makes GitHub nicer to use: Markdown changes in
+pull requests are easier to review, and the notifications inbox is easier to
+work through. Each tweak can be turned on or off on the options page (click
+the toolbar icon).
+
+It is a personal project, shared as is. It is not in the Chrome Web Store, so
+you install it from this folder (see [Install](#install)).
 
 ## Features
 
-| Feature | What it does |
+### GitHub: Markdown diffs in pull requests and commits
+
+GitHub can show a changed Markdown file (or other prose file) as the source
+diff, with the raw text line by line, or as the rich diff, with the file
+rendered as it would look on the page. These tweaks make the rich diff the
+default and easier to read.
+
+| Tweak | What it does |
 |---|---|
-| GitHub: rich diff by default | Shows the rendered diff for Markdown and other prose files in pull requests and commits, instead of the source diff. Other files, such as YAML, TOML, images and notebooks, keep the normal diff. |
-| GitHub: collapse unchanged parts of rich diffs | Hides unchanged sections in rich diffs, keeps the blocks around each change as context, and adds a bar to show the hidden part. |
-| GitHub: stronger colors in rich diffs | Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme. |
-| GitHub: cell by cell table diffs | When a table changes in a rich diff, shows one table where only the changed words, added rows and removed rows are marked, instead of the whole old table followed by the whole new table. |
-| GitHub: search and select notifications | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
-| GitHub: what's new in notifications | Under each unread notification, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token, saved on the options page. |
+| Open the rich diff by default | Shows the rich diff instead of the source diff for Markdown and other prose files. Other files, such as YAML, TOML, images and notebooks, keep the normal diff. If you switch a file back to source yourself, it stays that way. |
+| Collapse unchanged parts | Hides unchanged sections in rich diffs, keeps the blocks around each change as context, and adds a bar to show the hidden part. Hidden text can still be found with the browser's find. |
+| Stronger colors | Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme. |
+| Show table changes cell by cell | When a table changes, shows one table where only the changed words, added rows and removed rows are marked, instead of the whole old table followed by the whole new table. |
 
-## Install (unpacked)
+### GitHub: notifications
 
-1. Open `chrome://extensions`.
-2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick this folder.
+These work on your inbox at [github.com/notifications](https://github.com/notifications).
 
-After you change the code, click the reload icon on the extension card, then
-reload the web page.
+| Tweak | What it does |
+|---|---|
+| Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. The search covers the page you are on. |
+| What's new | Under each unread notification, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
+
+## Install
+
+You need Chrome 111 or newer (or another Chromium browser such as Edge or
+Brave).
+
+1. Download this repository (Code, Download ZIP) and unpack it, or clone it
+   with git.
+2. Open `chrome://extensions`.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and pick the folder that holds `manifest.json`.
+5. Click the extension's toolbar icon to open the options page. All tweaks
+   are on by default.
+
+To update, get the new files, then click the reload icon on the extension
+card and reload the GitHub page.
+
+## Privacy and the GitHub token
+
+The extension only runs on `github.com`, and its only extension permission
+is `storage` (to save your settings). Your on and off choices are saved with
+Chrome sync, so they follow you to other computers where you are signed in.
+
+Only "What's new" talks to anything outside the page, and only if you save a
+token:
+
+- **What token:** a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
+  that can only read. Under Repository permissions, set Issues and Pull
+  requests to "Read-only". Pick as resource owner yourself or the
+  organization whose private repositories you want covered (an organization
+  may need to approve it).
+- **Where it is kept:** in `chrome.storage.local`, in this browser only. It is
+  not synced. Page scripts on github.com cannot read it.
+- **Where it is sent:** only to `https://api.github.com`. The code refuses
+  any other address, also when a link in an API answer points elsewhere.
+- **What it reads:** your own login (`/user`, to leave out your own events),
+  and the timeline and code comments of each unread pull request or issue on
+  the page.
+
+Nothing else leaves your browser. There is no tracking and no server of our
+own.
+
+## How it works
+
+Each tweak is a "feature" file in [`src/features/`](src/features/) that
+registers itself with [`src/core.js`](src/core.js).
+[`src/main.js`](src/main.js) runs the ones that are on. Features watch the
+page for changes, because GitHub swaps content without a full reload.
+
+One extra script, [`src/page/github-focus-guard.js`](src/page/github-focus-guard.js),
+runs in the page's own context instead of the extension's. It stops GitHub
+from scrolling to a file each time "Open the rich diff by default" switches
+that file to the rich view.
+
+When GitHub changes its HTML, a tweak can stop working. The comment at the
+top of each feature file says which parts of the page it depends on.
 
 ## Logo
 
@@ -55,14 +120,25 @@ CHROME=/usr/bin/chromium ./test/run.sh
    See [`src/core.js`](src/core.js) for the fields, and
    [`src/features/github-rich-diff.js`](src/features/github-rich-diff.js) for
    an example.
-2. Add the file to `content_scripts.js` in [`manifest.json`](manifest.json),
-   before `src/main.js`. If the feature runs on a new site, add a new
-   `content_scripts` entry (or extend `matches`) for that site.
+2. Add the file to the `js` list of the `content_scripts` entry in
+   [`manifest.json`](manifest.json), before `src/main.js`. If the feature
+   runs on a new site, add a new `content_scripts` entry (or extend
+   `matches`) for that site.
 3. Add a `<script>` tag for it in
    [`src/options/options.html`](src/options/options.html) so it shows up on the
-   options page.
-4. Add a `<script>` tag for it in [`test/test.html`](test/test.html), and
-   tests for it in [`test/tests.js`](test/tests.js).
+   options page. Set `section` in `Tweaks.register` to the `data-section` of
+   the list it belongs in. For a new site or topic, add a new `<section>` with
+   such a list. A feature without a known section is listed under "Other".
+4. Add a `<script>` tag for it in [`test/test.html`](test/test.html) (and a
+   list for a new section there too), and tests for it in
+   [`test/tests.js`](test/tests.js).
+
+## Contributing
+
+Bug reports and ideas are welcome as
+[issues](https://github.com/NLCas8/browser-tweaks/issues). For a pull
+request, please open an issue first for anything larger than a small fix,
+and run `./test/run.sh` before you send it.
 
 ## License
 
