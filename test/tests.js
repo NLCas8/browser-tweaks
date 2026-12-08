@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-auto-read", "github-notifications-dependabot-done"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-auto-read", "github-notifications-dependabot-done"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -886,6 +886,81 @@ test("dependabot done: does nothing on the Done view", async () => {
     document.getElementById("fixtures").innerHTML = "";
     stub.local = {};
   }
+});
+
+// ---------------------------------------------------------------- status instead of reason
+
+const ev = {
+  reviewed: (who, state, t) => ({ event: "reviewed", user: { login: who }, state, submitted_at: at(t) }),
+  commented: (who, t) => ({ event: "commented", actor: { login: who }, created_at: at(t) }),
+  committed: (t) => ({ event: "committed", author: { name: "Someone" }, committer: { date: at(t) } }),
+  mentioned: (who, t) => ({ event: "mentioned", actor: { login: who }, created_at: at(t) }),
+  assigned: (who, t) => ({ event: "assigned", actor: { login: "boss" }, assignee: { login: who }, created_at: at(t) }),
+  labeled: (who, t) => ({ event: "labeled", actor: { login: who }, created_at: at(t), label: { name: "x" } }),
+};
+const code = (id, who, t, inReplyTo) => ({ id, in_reply_to_id: inReplyTo, user: { login: who }, created_at: at(t) });
+const pr = (extra = {}) => ({ state: "open", user: { login: "alice" }, requested_reviewers: [], assignees: [], ...extra });
+
+test("status: picks the most urgent label", () => {
+  const status = feature("github-notifications-status").status;
+  const cases = [
+    ["merged wins over everything", { details: pr({ merged: true, requested_reviewers: [{ login: "me" }] }) }, "Merged"],
+    ["closed issue", { isPull: false, details: { state: "closed", user: { login: "x" } } }, "Closed"],
+    ["review requested", { details: pr({ requested_reviewers: [{ login: "me" }] }) }, "Review requested"],
+    ["re-review requested", { details: pr({ requested_reviewers: [{ login: "me" }] }), events: [ev.reviewed("me", "commented", -50)] }, "Re-review requested"],
+    ["changes requested on my PR", { details: pr({ user: { login: "me" } }), events: [ev.committed(-90), ev.reviewed("bob", "changes_requested", -10)] }, "Changes requested"],
+    ["changes requested, but I pushed since", { details: pr({ user: { login: "me" } }), events: [ev.reviewed("bob", "changes_requested", -90), ev.committed(-10)] }, null],
+    ["mentioned after my last action", { details: pr(), events: [ev.commented("me", -90), ev.mentioned("me", -10)] }, "Mentioned you"],
+    ["mention I already answered", { details: pr(), events: [ev.mentioned("me", -90), ev.commented("me", -10)] }, "Waiting on others"],
+    ["reply in the conversation", { details: pr(), events: [ev.commented("me", -90), ev.commented("bob", -10)] }, "Reply to you"],
+    ["two replies in my code thread", { details: pr(), events: [ev.labeled("me", -95)], comments: [code(1, "me", -90), code(2, "bob", -20, 1), code(3, "ann", -10, 1)] }, "2 replies to you"],
+    ["assigned and not acted since", { details: pr({ assignees: [{ login: "me" }] }), events: [ev.commented("me", -90), ev.assigned("me", -10)] }, "Assigned to you"],
+    ["ready to merge", { details: pr({ user: { login: "me" }, mergeable: true }), events: [ev.committed(-90), ev.reviewed("bob", "approved", -10)] }, "Ready to merge"],
+    ["approved, but someone else wants changes", { details: pr({ user: { login: "me" }, mergeable: true }), events: [ev.committed(-90), ev.reviewed("ann", "changes_requested", -50), ev.committed(-40), ev.reviewed("bob", "approved", -10)] }, null],
+    ["merge conflict", { details: pr({ user: { login: "me" }, mergeable: false }) }, "Merge conflict"],
+    ["new commits since my review", { details: pr(), events: [ev.reviewed("me", "approved", -90), ev.committed(-20), ev.committed(-10)] }, "2 new commits"],
+    ["my own commits do not count on my PR", { details: pr({ user: { login: "me" } }), events: [ev.commented("me", -90), ev.committed(-10)] }, "Waiting on others"],
+    ["new comment by someone, I never commented", { details: pr(), events: [ev.labeled("me", -90), ev.commented("bob", -10)] }, "1 new comment"],
+    ["waiting on others", { details: pr(), events: [ev.commented("bob", -90), ev.reviewed("me", "approved", -10)] }, "Waiting on others"],
+    ["draft", { details: pr({ draft: true }), events: [ev.commented("bob", -10)] }, "Draft"],
+    ["nothing to say keeps GitHub's reason", { details: pr(), events: [ev.commented("bob", -10)] }, null],
+  ];
+  for (const [name, input, want] of cases) {
+    const got = status({ me: "me", isPull: true, events: [], comments: [], ...input });
+    eq(got?.label ?? null, want, name);
+  }
+  eq(status({ me: "me", isPull: true, events: [], details: pr({ requested_reviewers: [{ login: "me" }] }) }).kind, "danger", "red when it waits on you");
+});
+
+test("status: replaces GitHub's reason, which stays in the tooltip", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  fakeGitHub({
+    "/user": { body: { login: "me" } },
+    "/repos/s/r/pulls/1": { body: pr({ requested_reviewers: [{ login: "me" }] }) },
+    "/repos/s/r/issues/1/timeline?per_page=100": { body: [] },
+    "/repos/s/r/pulls/1/comments*": { body: [] },
+    "/repos/s/r/pulls/2": { body: pr() },
+    "/repos/s/r/issues/2/timeline?per_page=100": { body: [ev.commented("bob", -10)] },
+    "/repos/s/r/pulls/2/comments*": { body: [] },
+  });
+  stub.local = { githubToken: "tok" };
+  await feature("github-notifications-status").run();
+  const row = (num) => `<li class="notifications-list-item"><div>
+    <div class="flex-md-1"><input type="checkbox" name="notification_ids[]" value="s${num}">
+      <a href="https://github.com/s/r/pull/${num}">Title ${num}</a></div>
+    <div class="flex-md-row-reverse"><p class="note"><relative-time datetime="${at(0)}"></relative-time></p>
+      <span class="f6">subscribed</span></div></div></li>`;
+  const box = fixture(`<ul>${row(1)}${row(2)}</ul>`);
+  await settle(300);
+  const [one, two] = box.querySelectorAll("li.notifications-list-item");
+  const label = one.querySelector(".tweaks-status");
+  eq([label?.textContent, label?.className], ["Review requested", "tweaks-status tweaks-status-danger"], "label shown");
+  eq(label.title, "GitHub's reason: subscribed", "GitHub's reason in the tooltip");
+  assert(one.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "GitHub's reason hidden");
+  eq(two.querySelector(".tweaks-status"), null, "nothing to say: no label");
+  assert(!two.querySelector("span.f6").classList.contains("tweaks-reason-hidden"), "and GitHub's reason stays");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- runner

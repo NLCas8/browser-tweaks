@@ -32,6 +32,7 @@ These work on your inbox at [github.com/notifications](https://github.com/notifi
 |---|---|
 | Search and select | Adds a search box above the notifications list that hides rows whose text does not hold every word you type, plus buttons that select all merged or closed pull requests so you can mark them done at once. A third button, "Mark merged and closed as done", does both in one click with GitHub's own "Done" button. It skips rows the search hides, and refuses while you have rows ticked yourself. The search and buttons cover the page you are on. |
 | What's new | Under each notification, read or unread, shows the last few things that happened, such as "alice requested changes" or a new comment, instead of only the reason you follow it. Needs a read-only GitHub token (see [Privacy](#privacy-and-the-github-token)). |
+| Status instead of reason | Replaces GitHub's reason on the right (such as "review requested") with one colored label that says what the notification needs from you now. Red: Review requested, Re-review requested, Changes requested, Mentioned you, Reply to you, Assigned to you. Green: Ready to merge. Amber: Merge conflict, new commits or new comments since your last action. Grey: Waiting on others, Merged, Closed, Draft. GitHub's reason stays in the label's tooltip, and shows as before when none of these apply. Needs the GitHub token. |
 | Mark dependency updates as read | Marks unread notifications with "chore(deps" in the title, such as Dependabot updates, as read with GitHub's own "Mark as read" button. It waits while you have rows ticked yourself. |
 | Mark Dependabot pull requests as done | Marks notifications for pull requests opened by Dependabot as done with GitHub's own "Done" button, so they leave your inbox (you can still find them under Done). Read and unread rows both count, whatever the title. It waits while you have rows ticked yourself. **Off by default.** Needs the GitHub token, to look up who opened each pull request. |
 
@@ -57,8 +58,9 @@ The extension only runs on `github.com`, and its only extension permission
 is `storage` (to save your settings). Your on and off choices are saved with
 Chrome sync, so they follow you to other computers where you are signed in.
 
-Only "What's new" and "Mark Dependabot pull requests as done" talk to
-anything outside the page, and only if you save a token:
+Only "What's new", "Status instead of reason" and "Mark Dependabot pull
+requests as done" talk to anything outside the page, and only if you save a
+token:
 
 - **What token:** a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
   that can only read. Under Repository permissions, set Issues and Pull
@@ -71,9 +73,13 @@ anything outside the page, and only if you save a token:
   any other address, also when a link in an API answer points elsewhere.
 - **What it reads:** for "What's new", your own login (`/user`, to leave
   out your own events), and the timeline and code comments of each pull
-  request or issue on the page. For the Dependabot tweak, who opened
-  each pull request on the page (`/repos/{owner}/{repo}/pulls/{number}`).
-  The token is read-only, so neither can change anything. Marking as read
+  request or issue on the page. For the status label, the same timeline
+  and comments, plus each pull request or issue itself (author, state,
+  assignees, requested reviewers, whether it can be merged). For the
+  Dependabot tweak, who opened each pull request on the page
+  (`/repos/{owner}/{repo}/pulls/{number}`). Each answer is fetched once per
+  page and shared between the tweaks. The token is read-only, so none of
+  them can change anything. Marking as read
   or done is done by pressing GitHub's own buttons on the page.
 
 Nothing else leaves your browser. There is no tracking and no server of our
