@@ -48,9 +48,16 @@ var GitHub = (() => {
   // Markup: each notification is a row holding a checkbox named
   // "notification_ids[]", and a link to its pull request or issue. Ticking a
   // row shows GitHub's bar with bulk buttons such as "Mark as read" and
-  // "Done". If GitHub changes this, update ROW_CHECKBOX or bulkButton().
+  // "Done", each inside an element with the class
+  // "js-notification-bulk-action". If GitHub changes this, update
+  // ROW_CHECKBOX or BULK_ACTION.
+  //
+  // Each repository group also has its own "Mark as done" button in its
+  // header, which clears the whole group. That one must never be pressed, so
+  // buttons are only looked for inside the bulk bar.
 
   const ROW_CHECKBOX = 'input[type="checkbox"][name="notification_ids[]"]';
+  const BULK_ACTION = ".js-notification-bulk-action";
 
   const rowBoxes = () => [...document.querySelectorAll(ROW_CHECKBOX)];
   const rowOf = (box) => box.closest("li") ?? box.parentElement;
@@ -66,13 +73,10 @@ var GitHub = (() => {
     return m && { repo: m[1], num: m[3], isPull: m[2] === "pull" };
   }
 
-  // A shown bulk button with one of these labels, not one inside a row.
+  // A shown button in GitHub's bulk bar with one of these labels.
   function bulkButton(labels) {
-    return [...document.querySelectorAll("button")].find(
-      (b) =>
-        labels.includes(b.textContent.trim()) &&
-        b.offsetParent !== null &&
-        !b.closest("li")?.querySelector(ROW_CHECKBOX)
+    return [...document.querySelectorAll(`${BULK_ACTION} button`)].find(
+      (b) => labels.includes(b.textContent.trim()) && b.offsetParent !== null
     );
   }
 

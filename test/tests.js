@@ -566,6 +566,7 @@ test("what's new: shows the last events before the update, not mine", async () =
       body: [{ event: "merged", actor: { login: "ann" }, created_at: at(-5) }],
     },
     "/repos/a/b/pulls/7/comments*": { body: [] },
+    "/repos/a/b/issues/8/timeline?per_page=100": { body: [] },
     "/repos/a/b/issues/6/timeline?per_page=100": {
       body: [
         { event: "assigned", actor: { login: "ann" }, assignee: { login: "ann" }, created_at: at(-7) },
@@ -579,9 +580,10 @@ test("what's new: shows the last events before the update, not mine", async () =
   const box = fixture(`<ul>
     ${notificationRow("a/b", 5, at(0))}
     ${notificationRow("a/b", 6, at(0), { kind: "issues" })}
-    ${notificationRow("a/b", 7, at(0), { unread: false })}</ul>`);
+    ${notificationRow("a/b", 7, at(0), { unread: false })}
+    ${notificationRow("a/b", 8, at(0), { kind: "issues" })}</ul>`);
   await settle();
-  const [pull, issue, read] = box.querySelectorAll("li.notifications-list-item");
+  const [pull, issue, read, quiet] = box.querySelectorAll("li.notifications-list-item");
   eq(
     activity(pull),
     ["Cas pushed a commit: fix: the thing", "alice requested changes: Oversaw some", "robin commented on code (mentions you): @me what about this?"],
@@ -589,6 +591,10 @@ test("what's new: shows the last events before the update, not mine", async () =
   );
   eq(activity(issue), ["ann assigned themselves", "ann mentioned it in another issue or pull request", "ann closed it"], "issues work too, in plain words");
   eq(activity(read), ["ann merged it"], "read rows too");
+  const first = pull.querySelector(".tweaks-activity li");
+  eq(first.title, first.textContent, "the full text is in the tooltip");
+  assert(quiet.querySelector(".tweaks-activity"), "an empty list stays, so the title keeps its width");
+  eq(activity(quiet), [], "with nothing in it");
   assert(calls.every((c) => c.auth === "Bearer tok"), "token sent");
   assert(!calls.some((c) => c.path.startsWith("/repos/a/b/pulls/6")), "no code comments for issues");
 
@@ -681,7 +687,7 @@ function depsPage({ withButton = true, checkedByUser = false } = {}) {
     <button>Mark as read</button></li>`;
   return fixture(`
     <button style="display:none">Mark as read</button>
-    ${withButton ? '<div class="bar"><button>Mark as read</button></div>' : ""}
+    ${withButton ? '<div class="bar js-notification-bulk-action"><button>Mark as read</button></div>' : ""}
     <ul>
       ${row("a", "chore(deps): bump uvicorn from 0.54.0 to 0.55.0")}
       ${row("b", "Chore(deps-dev): bump ty")}
@@ -724,7 +730,7 @@ test("auto read: waits while you have rows ticked, and untick when there is no b
 
 test("auto read: only the title counts, not the what's new list under it", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  const box = fixture(`<div><button>Mark as read</button></div><ul><li class="notification-unread">
+  const box = fixture(`<div class="js-notification-bulk-action"><button>Mark as read</button></div><ul><li class="notification-unread">
     <input type="checkbox" name="notification_ids[]" value="x">
     <a href="https://github.com/o/r/pull/1"><p>feat: add login</p></a>
     <ul class="tweaks-activity"><li>bot pushed a commit: chore(deps): bump uvicorn</li></ul></li></ul>`);
@@ -741,7 +747,7 @@ function dependabotPage({ checkedByUser = false } = {}) {
   document.getElementById("fixtures").innerHTML = "";
   return fixture(`
     <button style="display:none">Done</button>
-    <div class="bar"><button>Done</button><button>Mark as read</button></div>
+    <div class="bar"><span class="js-notification-bulk-action"><button>Done</button></span><span class="js-notification-bulk-action"><button>Mark as read</button></span></div>
     <ul>
       ${notificationRow("o/r", 1, at(0), { unread: false })}
       ${notificationRow("o/r", 2, at(0))}
@@ -791,6 +797,19 @@ test("dependabot done: presses Done for pull requests a bot opened, read or not"
   box.append(document.createElement("p")); // a page change
   await settle(300);
   eq(calls.filter((c) => /\/pulls\/\d+$/.test(c.path)).length, 4, "no new lookups for the same pull requests");
+});
+
+test("dependabot done: never presses a repository group's Mark as done", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  // No bulk bar, only the group header button that clears the whole group.
+  const box = fixture(`
+    <div class="js-grouped-notifications-mark-all-read-button"><button>Mark as done</button></div>
+    <ul>${notificationRow("o/r", 1, at(0), { unread: false })}</ul>`);
+  let pressed = 0;
+  box.querySelector("button").addEventListener("click", () => pressed++);
+  await settle(1300); // noticing the row, then up to a second looking for the bar
+  eq([pressed, tickedIds(box)], [0, []], "group button left alone, row unticked again");
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 test("dependabot done: waits while you have rows ticked", async () => {
