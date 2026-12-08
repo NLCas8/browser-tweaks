@@ -26,7 +26,7 @@ default and easier to read.
 
 ### GitHub: notifications
 
-These work on your inbox at [github.com/notifications](https://github.com/notifications).
+These work on your inbox at [github.com/notifications](https://github.com/notifications), except the dot on the tab icon, which works on every GitHub page.
 
 | Tweak | What it does |
 |---|---|
