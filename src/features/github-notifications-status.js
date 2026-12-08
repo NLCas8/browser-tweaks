@@ -11,6 +11,7 @@
 //   Merged, Closed                 nothing to do (grey)
 //   Review requested               you are a requested reviewer, not reviewed yet (red)
 //   Re-review requested            requested again after you reviewed (red)
+//   Team review requested          a team of yours is requested, you did not review (red)
 //   Changes requested              your pull request, no commits since (red)
 //   Mentioned you                  an @mention after your last action (red)
 //   Reply to you                   a comment in a thread you commented in (red)
@@ -20,6 +21,7 @@
 //   N new commits                  since your last action, not your own pull request (amber)
 //   N new comments                 since your last action (amber)
 //   Waiting on others              you acted last (grey)
+//   Reviewed by alice              your team was asked, someone else reviewed (grey)
 //   Draft                          (grey)
 //
 // ponytail: GitHub's API does not accept fine-grained tokens for the
@@ -27,8 +29,9 @@
 // means since your own last action on it (a comment, review or other event
 // you made). Commits carry no GitHub login, so your own commits do not count
 // as an action. Only the last two pages of the timeline (200 events) and the
-// code comments of the last day before the update are read. Review requests
-// to a team you are in are not detected. GitHub works out "mergeable" in the
+// code comments of the last day before the update are read. Which teams you
+// are in is unknown too, so a team review request counts as yours when
+// GitHub's reason is "review requested". GitHub works out "mergeable" in the
 // background, so it can be unknown for a moment, and then neither "Ready to
 // merge" nor "Merge conflict" shows.
 //
@@ -38,7 +41,7 @@
 // What a notification needs from you, as { label, kind }, or null when
 // nothing applies. kind is "danger", "attention", "success" or "muted".
 // Kept outside run() so the tests can call it directly.
-function notificationStatus({ me, isPull, details, events, comments = [] }) {
+function notificationStatus({ me, isPull, details, events, comments = [], reason = "" }) {
   const timeOf = (e) => Date.parse(e.submitted_at ?? e.created_at ?? e.committer?.date ?? "") || 0;
   const actorOf = (e) => e.actor?.login ?? e.user?.login;
   // Only events that answer something count as your action. Tidying up,
@@ -65,6 +68,15 @@ function notificationStatus({ me, isPull, details, events, comments = [] }) {
   // 1 and 2: review requested, or requested again.
   if ((details.requested_reviewers ?? []).some((r) => r.login === me)) {
     return { label: myReviews.length ? "Re-review requested" : "Review requested", kind: "danger" };
+  }
+
+  // A team review request reached you, and you have not reviewed since.
+  const viaTeam = /review requested/i.test(reason);
+  const teamAsks = events.filter((e) => e.event === "review_requested" && e.requested_team);
+  const stillAsked = new Set((details.requested_teams ?? []).map((t) => t.slug));
+  const lastTeamAsk = Math.max(0, ...teamAsks.filter((e) => stillAsked.has(e.requested_team.slug)).map(timeOf));
+  if (viaTeam && lastTeamAsk && !myReviews.some((e) => timeOf(e) > lastTeamAsk)) {
+    return { label: "Team review requested", kind: "danger" };
   }
 
   // The current verdict of each other reviewer: their last approval,
@@ -137,6 +149,12 @@ function notificationStatus({ me, isPull, details, events, comments = [] }) {
     return { label: "Waiting on others", kind: "muted" };
   }
 
+  // Your team was asked, and someone else gave the review instead.
+  const othersReviews = events.filter((e) => e.event === "reviewed" && actorOf(e) !== me);
+  if (viaTeam && teamAsks.length && !myReviews.length && othersReviews.length) {
+    return { label: `Reviewed by ${actorOf(othersReviews.at(-1))}`, kind: "muted" };
+  }
+
   // 14: draft.
   if (details.draft) return { label: "Draft", kind: "muted" };
   return null;
@@ -179,7 +197,8 @@ Tweaks.register({
           GitHub.details(info, token),
           info.isPull ? GitHub.codeComments(info, token) : [],
         ]);
-        const status = me && notificationStatus({ me, isPull: info.isPull, details, events, comments });
+        const status =
+          me && notificationStatus({ me, isPull: info.isPull, details, events, comments, reason: reason.textContent });
         if (!status || !reason.isConnected) return;
         const label = document.createElement("span");
         label.className = `tweaks-status tweaks-status-${status.kind}`;

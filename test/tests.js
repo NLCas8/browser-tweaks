@@ -928,6 +928,8 @@ const ev = {
 const code = (id, who, t, inReplyTo) => ({ id, in_reply_to_id: inReplyTo, user: { login: who }, created_at: at(t) });
 const pr = (extra = {}) => ({ state: "open", user: { login: "alice" }, requested_reviewers: [], assignees: [], ...extra });
 
+const teamAsk = (slug, ago) => ({ event: "review_requested", actor: { login: "x" }, requested_team: { slug }, created_at: at(ago) });
+
 test("status: picks the most urgent label", () => {
   const status = feature("github-notifications-status").status;
   const cases = [
@@ -952,6 +954,10 @@ test("status: picks the most urgent label", () => {
     ["waiting on others", { details: pr(), events: [ev.commented("bob", -90), ev.reviewed("me", "approved", -10)] }, "Waiting on others"],
     ["draft", { details: pr({ draft: true }), events: [ev.commented("bob", -10)] }, "Draft"],
     ["nothing to say keeps GitHub's reason", { details: pr(), events: [ev.commented("bob", -10)] }, null],
+    ["team review requested", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, "Team review requested"],
+    ["team requested, but not my team", { reason: "subscribed", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, null],
+    ["team requested again after my review", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -90), ev.reviewed("me", "approved", -50), teamAsk("t", -10)] }, "Team review requested"],
+    ["my team was asked, someone else reviewed", { reason: "review requested", details: pr(), events: [teamAsk("t", -90), ev.reviewed("bob", "approved", -50), ev.reviewed("ann", "commented", -10)] }, "Reviewed by ann"],
   ];
   for (const [name, input, want] of cases) {
     const got = status({ me: "me", isPull: true, events: [], comments: [], ...input });
