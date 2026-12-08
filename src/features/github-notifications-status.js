@@ -11,11 +11,11 @@
 //   Merged, Closed                 nothing to do (grey)
 //   Review requested               you are a requested reviewer, not reviewed yet (red)
 //   Re-review requested            requested again after you reviewed (red)
-//   Team review requested          a team of yours is requested, you did not review (red)
 //   Changes requested              your pull request, no commits since (red)
 //   Mentioned you                  an @mention after your last action (red)
 //   Reply to you                   a comment in a thread you commented in (red)
 //   Assigned to you                you did nothing on it since (red)
+//   Team review requested          a team of yours is requested, you did not review (amber)
 //   Ready to merge                 your pull request, approved, no conflicts (green)
 //   Merge conflict                 your pull request (amber)
 //   N new commits                  since your last action, not your own pull request (amber)
@@ -70,14 +70,11 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
     return { label: myReviews.length ? "Re-review requested" : "Review requested", kind: "danger" };
   }
 
-  // A team review request reached you, and you have not reviewed since.
+  // Team review requests that reached you (used further down).
   const viaTeam = /review requested/i.test(reason);
   const teamAsks = events.filter((e) => e.event === "review_requested" && e.requested_team);
   const stillAsked = new Set((details.requested_teams ?? []).map((t) => t.slug));
   const lastTeamAsk = Math.max(0, ...teamAsks.filter((e) => stillAsked.has(e.requested_team.slug)).map(timeOf));
-  if (viaTeam && lastTeamAsk && !myReviews.some((e) => timeOf(e) > lastTeamAsk)) {
-    return { label: "Team review requested", kind: "danger" };
-  }
 
   // The current verdict of each other reviewer: their last approval,
   // request for changes or dismissal.
@@ -120,6 +117,12 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
       ...events.filter((e) => e.event === "assigned" && e.assignee?.login === me).map(timeOf)
     );
     if (lastMine <= assigned) return { label: "Assigned to you", kind: "danger" };
+  }
+
+  // A team of yours is asked, and you have not reviewed since. Below the
+  // red labels, since it is amber.
+  if (viaTeam && lastTeamAsk && !myReviews.some((e) => timeOf(e) > lastTeamAsk)) {
+    return { label: "Team review requested", kind: "attention" };
   }
 
   if (isPull && isAuthor) {

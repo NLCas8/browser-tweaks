@@ -955,6 +955,7 @@ test("status: picks the most urgent label", () => {
     ["draft", { details: pr({ draft: true }), events: [ev.commented("bob", -10)] }, "Draft"],
     ["nothing to say keeps GitHub's reason", { details: pr(), events: [ev.commented("bob", -10)] }, null],
     ["team review requested", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, "Team review requested"],
+    ["a mention wins over a team review request", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50), ev.mentioned("me", -10)] }, "Mentioned you"],
     ["team requested, but not my team", { reason: "subscribed", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, null],
     ["team requested again after my review", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -90), ev.reviewed("me", "approved", -50), teamAsk("t", -10)] }, "Team review requested"],
     ["a review from before the team was asked does not count", { reason: "review requested", details: pr(), events: [ev.reviewed("bob", "approved", -90), teamAsk("t", -50)] }, null],
@@ -965,6 +966,7 @@ test("status: picks the most urgent label", () => {
     eq(got?.label ?? null, want, name);
   }
   eq(status({ me: "me", isPull: true, events: [], details: pr({ requested_reviewers: [{ login: "me" }] }) }).kind, "danger", "red when it waits on you");
+  eq(status({ me: "me", isPull: true, events: [teamAsk("t", -50)], reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }) }).kind, "attention", "amber for a team review request");
 });
 
 test("status: replaces GitHub's reason, which stays in the tooltip", async () => {
