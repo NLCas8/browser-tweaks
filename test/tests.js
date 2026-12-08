@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-auto-read"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-auto-read", "github-notifications-dependabot-done"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -730,6 +730,92 @@ test("auto read: only the title counts, not the what's new list under it", async
   await settle(300);
   eq([tickedIds(box), pressed], [[], 0], "not ticked, nothing pressed");
   document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- mark Dependabot pull requests as done
+
+function dependabotPage({ checkedByUser = false } = {}) {
+  document.getElementById("fixtures").innerHTML = "";
+  return fixture(`
+    <button style="display:none">Done</button>
+    <div class="bar"><button>Done</button><button>Mark as read</button></div>
+    <ul>
+      ${notificationRow("o/r", 1, at(0), { unread: false })}
+      ${notificationRow("o/r", 2, at(0))}
+      ${notificationRow("o/r", 3, at(0), { kind: "issues" })}
+      ${notificationRow("o/r", 4, at(0))}
+      ${notificationRow("o/r", 5, at(0))}
+    </ul>`.replace('value="o/r2">', checkedByUser ? 'value="o/r2" checked>' : 'value="o/r2">'));
+}
+
+const botRoutes = {
+  "/repos/o/r/pulls/1": { body: { user: { login: "dependabot[bot]" } } },
+  "/repos/o/r/pulls/2": { body: { user: { login: "alice" } } },
+  "/repos/o/r/pulls/4": { status: 404 },
+  "/repos/o/r/pulls/5": { body: { user: { login: "dependabot[bot]" } } },
+};
+
+test("dependabot done: off by default", () => {
+  eq(feature("github-notifications-dependabot-done").defaultOn, false, "defaultOn");
+});
+
+test("dependabot done: without a token nothing is fetched", async () => {
+  const calls = fakeGitHub(botRoutes);
+  stub.local = {};
+  await feature("github-notifications-dependabot-done").run();
+  dependabotPage();
+  await settle(300);
+  eq(calls.filter((c) => c.path.includes("/pulls/")).length, 0, "no lookups");
+  eq(tickedIds(document.getElementById("fixtures")), [], "nothing ticked");
+});
+
+test("dependabot done: presses Done for pull requests a bot opened, read or not", async () => {
+  const calls = fakeGitHub(botRoutes);
+  stub.local = { githubToken: "tok" };
+  // Keeps running for the tests below; a second copy would fight it.
+  await feature("github-notifications-dependabot-done").run();
+  const box = dependabotPage();
+  const pressed = [];
+  for (const b of box.querySelectorAll("button")) {
+    b.addEventListener("click", () => pressed.push([b.closest(".bar") ? b.textContent : "other", tickedIds(box)]));
+  }
+  await settle(300);
+  eq(pressed, [["Done", ["o/r1", "o/r5"]]], "only the bar's Done, with the two bot pull requests ticked");
+  const lookups = calls.filter((c) => /^\/repos\/o\/r\/pulls\/\d+$/.test(c.path)).map((c) => c.path);
+  eq(lookups.sort(), ["/repos/o/r/pulls/1", "/repos/o/r/pulls/2", "/repos/o/r/pulls/4", "/repos/o/r/pulls/5"], "one lookup per pull request, none for the issue");
+  assert(calls.every((c) => c.auth === "Bearer tok"), "sent with the token");
+
+  box.append(document.createElement("p")); // a page change
+  await settle(300);
+  eq(calls.filter((c) => /\/pulls\/\d+$/.test(c.path)).length, 4, "no new lookups for the same pull requests");
+});
+
+test("dependabot done: waits while you have rows ticked", async () => {
+  const box = dependabotPage({ checkedByUser: true });
+  let pressed = 0;
+  for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed++);
+  await settle(300);
+  eq([tickedIds(box), pressed], [["o/r2"], 0], "your selection is left as it was, nothing pressed");
+
+  box.querySelector('input[value="o/r2"]').click(); // you untick your row
+  await settle(300);
+  eq(pressed, 1, "then it goes ahead");
+});
+
+test("dependabot done: does nothing on the Done view", async () => {
+  const before = location.href;
+  history.replaceState(null, "", "?query=is%3Adone");
+  try {
+    const box = dependabotPage();
+    let pressed = 0;
+    for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed++);
+    await settle(300);
+    eq([tickedIds(box), pressed], [[], 0], "nothing ticked or pressed");
+  } finally {
+    history.replaceState(null, "", before);
+    document.getElementById("fixtures").innerHTML = "";
+    stub.local = {};
+  }
 });
 
 // ---------------------------------------------------------------- runner
