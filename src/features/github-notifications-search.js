@@ -37,8 +37,16 @@ Tweaks.register({
       }
       .tweaks-notif-bar input[type="search"] { flex: 1; min-width: 200px; }
       .tweaks-notif-buttons {
-        display: inline-flex; gap: 8px; margin-left: 16px; vertical-align: middle;
+        display: inline-flex; gap: 8px; align-items: center; margin-left: 16px; vertical-align: middle;
       }
+      .tweaks-notif-status {
+        display: inline-flex; gap: 4px; align-items: center;
+        font-size: 12px; color: var(--fgColor-muted, #8b949e);
+        opacity: 0; transition: opacity 0.2s;
+      }
+      .tweaks-notif-status.tweaks-shown { opacity: 1; }
+      .tweaks-notif-status.tweaks-success { color: var(--fgColor-success, #3fb950); }
+      .tweaks-notif-status.tweaks-warning { color: var(--fgColor-attention, #d29922); }
       .tweaks-notif-hidden { display: none !important; }
     `);
 
@@ -76,32 +84,38 @@ Tweaks.register({
       b.type = "button";
       b.className = "btn btn-sm";
       b.textContent = label;
-      b.addEventListener("click", () => onClick(b));
+      b.addEventListener("click", () => onClick());
       return b;
     }
 
-    // Shows a short message on the button, then its label again.
-    function flash(b, text) {
-      const label = b.dataset.label ?? (b.dataset.label = b.textContent);
-      b.textContent = text;
-      clearTimeout(b.tweaksTimer);
-      b.tweaksTimer = setTimeout(() => (b.textContent = label), 3000);
+    // Shows a short message next to the buttons for a few seconds. kind is
+    // "success", "warning" or "" (muted).
+    let statusTimer;
+    function flash(text, kind = "") {
+      const status = document.querySelector(".tweaks-notif-status");
+      if (!status) return;
+      status.textContent = `${kind === "success" ? "\u2713 " : ""}${text}`;
+      status.className = `tweaks-notif-status tweaks-shown${kind ? ` tweaks-${kind}` : ""}`;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => status.classList.remove("tweaks-shown"), 4000);
     }
 
     // Ticks every shown merged or closed pull request and presses GitHub's
     // own "Done" for them. Rows hidden by the search are left alone. It
     // refuses while you have rows ticked, so your own selection is never
     // marked done with them.
-    function markDone(b) {
+    function markDone() {
       const boxes = rows()
         .filter((row) => !row.classList.contains("tweaks-notif-hidden"))
         .filter((row) => row.querySelector(`${STATES.merged}, ${STATES.closed}`))
         .map((row) => row.querySelector(ROW_CHECKBOX));
-      if (!boxes.length) return flash(b, "No merged or closed PRs");
+      if (!boxes.length) return flash("No merged or closed pull requests here");
       const started = GitHub.pressBulk(boxes, ["Done"], (pressed) =>
-        flash(b, pressed ? `Marked ${boxes.length} as done` : "Could not find GitHub's Done button")
+        pressed
+          ? flash(`Marked ${boxes.length} as done`, "success")
+          : flash("Could not find GitHub's Done button", "warning")
       );
-      if (!started) flash(b, "Untick your rows first");
+      if (!started) flash("Untick your selected rows first", "warning");
     }
 
     function addBar(firstRow) {
@@ -136,6 +150,10 @@ Tweaks.register({
         button("Select closed PRs", () => select("closed")),
         button("Mark merged and closed as done", markDone)
       );
+      const status = document.createElement("span");
+      status.className = "tweaks-notif-status";
+      status.setAttribute("role", "status");
+      group.append(status);
       const selectAll = document.querySelector('input[type="checkbox"][data-check-all]');
       const spot =
         selectAll?.closest("label") ??
