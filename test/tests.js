@@ -511,7 +511,9 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
   rows[3].querySelector("input").click();
   markDone.click();
   await settle();
-  eq([pressed, markDone.textContent], [[], "Untick your rows first"], "refused");
+  const status = box.querySelector(".tweaks-notif-status");
+  eq([pressed, status.textContent], [[], "Untick your selected rows first"], "refused");
+  eq(markDone.textContent, "Mark merged and closed as done", "the button keeps its label");
   rows[3].querySelector("input").click();
 
   // Rows hidden by the search are left alone.
@@ -521,13 +523,14 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
   markDone.click();
   await settle();
   eq(pressed, [["1", "2"]], "Done pressed with the shown merged and closed PRs ticked");
-  eq(markDone.textContent, "Marked 2 as done", "says what it did");
+  eq(status.textContent, "\u2713 Marked 2 as done", "says what it did");
+  assert(status.classList.contains("tweaks-success"), "in green");
 
   search.value = "nothing matches this";
   search.dispatchEvent(new Event("input"));
   for (const r of rows) if (r.querySelector("input").checked) r.querySelector("input").click();
   markDone.click();
-  eq(markDone.textContent, "No merged or closed PRs", "says when there is nothing to do");
+  eq(status.textContent, "No merged or closed pull requests here", "says when there is nothing to do");
   search.value = "";
   search.dispatchEvent(new Event("input"));
   document.getElementById("fixtures").innerHTML = "";
