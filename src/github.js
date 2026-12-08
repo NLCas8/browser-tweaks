@@ -238,6 +238,7 @@ var GitHub = (() => {
     rowOf,
     linkOf,
     itemOf,
+    bulkButton,
     pressBulk,
     onRowsChange,
   };

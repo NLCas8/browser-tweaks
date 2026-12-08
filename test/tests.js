@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1257,6 +1257,64 @@ test("priority sort: a menu choice that puts what needs you first", async () => 
   eq(ids(), ["123", "456"], "GitHub's own order back");
   eq(localStorage.getItem("tweaks-notifications-sort"), null, "and remembered off");
   eq(box.querySelector(".Button-label > span:not(.color-fg-muted)").textContent, "Newest to oldest", "label back");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- hotkeys
+
+test("hotkeys: arrows move, letters press GitHub's buttons for the highlighted row", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div class="bar">
+      <div class="js-notification-bulk-action"><button>Done</button></div>
+      <div class="js-notification-bulk-action"><button>Unsubscribe</button></div>
+      <div class="js-notification-bulk-action"><button>Mark as read</button></div>
+      <div class="js-notification-bulk-action"><button>Mark as unread</button></div></div>
+    <ul>${notification(1, "One", "octicon-git-pull-request")}${notification(2, "Two", "octicon-git-pull-request")}${notification(3, "Three", "octicon-git-pull-request")}</ul>
+    <input type="text" id="hotkey-typing">`);
+  const pressed = [];
+  for (const b of box.querySelectorAll(".bar button")) {
+    b.addEventListener("click", () => {
+      const ticked = [...box.querySelectorAll("li input:checked")].map((i) => i.value);
+      pressed.push([b.textContent, ticked]);
+      // Like GitHub: done removes the row, read changes it.
+      for (const id of ticked) {
+        const li = box.querySelector(`li input[value="${id}"]`).closest("li");
+        if (b.textContent === "Done") setTimeout(() => li.remove(), 30);
+        else setTimeout(() => li.classList.toggle("notification-read"), 30);
+      }
+    });
+  }
+  feature("github-notifications-hotkeys").run();
+  const key = (k, opts = {}, target = document.body) => target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...opts }));
+  const focusedId = () => box.querySelector("li.tweaks-hotkey-focus input")?.value ?? null;
+
+  key("ArrowDown");
+  eq(focusedId(), "1", "first Down highlights the first row");
+  key("ArrowDown");
+  key("ArrowDown");
+  key("ArrowDown");
+  eq(focusedId(), "3", "stops at the last row");
+  key("ArrowUp");
+  eq(focusedId(), "2", "Up goes back");
+
+  key("r");
+  await settle(400);
+  eq(pressed, [["Mark as read", ["2"]]], "r presses Mark as read with only that row ticked");
+  eq(focusedId(), "2", "the highlight stays on a row that stays");
+  eq(box.querySelectorAll("li input:checked").length, 0, "and it is unticked again");
+
+  key("d");
+  await settle(600);
+  eq(pressed.at(-1), ["Done", ["2"]], "d presses Done");
+  eq(focusedId(), "3", "the highlight moves to the row that took its place");
+
+  key("d", { metaKey: true });
+  key("m", {}, box.querySelector("#hotkey-typing"));
+  await settle(300);
+  eq(pressed.length, 2, "nothing with Cmd held, or while typing");
+
+  key("Escape");
+  eq(focusedId(), null, "Esc removes the highlight");
   document.getElementById("fixtures").innerHTML = "";
 });
 
