@@ -1,5 +1,7 @@
 # Update the screenshots
 
+## Notifications
+
 The notifications screenshots in [docs/images](../images) are drawn by a
 script, from a copy of GitHub's notifications page with made-up people,
 repositories and titles. No real account is used, so no personal data can
@@ -20,4 +22,17 @@ icons.
   Copy the new names from the `<link rel="stylesheet">` tags of a
   notifications page into `CSS` in `make.py`.
 
-Check the new pictures before you commit them.
+## Rich diff
+
+```sh
+node docs/images/rich-diff.mjs
+```
+
+It opens a public pull request of this repository in headless Chrome
+(logged out), loads the diff tweaks into the page, and writes
+`rich-diff-before.png` and `rich-diff-after.png`. Only the changed file is
+in the picture, so no names or avatars. It needs Node 22 or newer and
+Chrome. Set `PAGE` and `FILE` to use another pull request and file.
+
+Check the new pictures before you commit them: nothing personal may be in
+them.
