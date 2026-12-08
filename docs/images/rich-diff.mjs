@@ -20,12 +20,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), "tweaks-shot-"));
 const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+// Chrome and its temporary profile go away however the script ends: done,
+// failed, or stopped with Ctrl+C.
+process.on("exit", () => {
+  chrome.kill();
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+});
+process.on("SIGINT", () => process.exit(130));
 let port;
 for (let i = 0; i < 100 && !port; i++) {
   await sleep(100);
   const f = join(profile, "DevToolsActivePort");
   if (existsSync(f)) port = readFileSync(f, "utf8").split("\n")[0];
 }
+if (!port) throw new Error(`Chrome did not start: ${CHROME}`);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
@@ -85,7 +93,5 @@ try {
   await shoot("rich-diff-after");
 } finally {
   ws.close();
-  chrome.kill();
-  await sleep(300);
-  rmSync(profile, { recursive: true, force: true });
 }
+process.exit(0);
