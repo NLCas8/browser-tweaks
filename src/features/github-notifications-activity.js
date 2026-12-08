@@ -48,6 +48,8 @@ Tweaks.register({
         font-size: 12px; line-height: 18px; color: var(--fgColor-muted, #8b949e);
       }
       .tweaks-activity strong { color: var(--fgColor-default, inherit); }
+      /* Only wide screens need the empty list to hold its place. */
+      @media (max-width: 767.98px) { .tweaks-activity:empty { display: none; } }
       @media (min-width: 768px) {
         .notifications-list-item > div > .flex-md-row-reverse { flex: 0 0 auto; min-width: 360px; }
         .tweaks-activity { flex: 0 0 38%; min-width: 0; align-self: center; margin: 0; padding-left: 16px; }
