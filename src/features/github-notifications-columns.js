@@ -2,9 +2,9 @@
 //
 // Adds one row of headings above the notifications list: Notification,
 // What's new, Status, People and Updated. Each heading is placed over its
-// column by measuring the first row, so it follows GitHub's layout and the
-// other tweaks (a heading whose column is not there, such as "What's new"
-// without a token, is left out). It is measured again when the page or the
+// column by measuring the first row that has that column, so it follows
+// GitHub's layout and the other tweaks (a heading whose column is on no row,
+// such as "What's new" without a token, is left out). It is measured again when the page or the
 // window size changes. On narrow screens, where GitHub stacks the parts of a
 // row, the headings are hidden.
 //
@@ -60,8 +60,8 @@ Tweaks.register({
 
     function place() {
       const group = document.querySelector(".js-notifications-group");
-      const row = group?.querySelector("li.notifications-list-item");
-      if (!row) return;
+      const rows = [...document.querySelectorAll(".js-notifications-group li.notifications-list-item")];
+      if (!group || !rows.length) return;
       let header = document.querySelector(".tweaks-notif-columns");
       if (header?.nextElementSibling !== group) {
         header ??= build();
@@ -71,8 +71,9 @@ Tweaks.register({
       if (!base.width) return; // hidden on narrow screens
       COLUMNS.forEach((c, i) => {
         const span = header.children[i];
-        const el = c.find(row);
-        const box = el?.getBoundingClientRect();
+        // The first row that has this column, since not every row has
+        // avatars or a "What's new" list.
+        const box = rows.map((row) => c.find(row)?.getBoundingClientRect()).find((b) => b?.width);
         span.hidden = !box?.width;
         if (span.hidden) return;
         const left = box.left - base.left;
