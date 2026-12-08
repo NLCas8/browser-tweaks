@@ -23,8 +23,9 @@ Tweaks.register({
   defaultOn: false,
   async run() {
     const BOTS = ["dependabot[bot]"];
-    // GitHub's bulk button. Some versions say "Mark as done".
-    const DONE = ["Done", "Mark as done"];
+    // GitHub's bulk button. Not "Mark as done": that is the button in each
+    // repository group's header, which clears the whole group.
+    const DONE = ["Done"];
 
     const token = await GitHub.token();
     if (!token) return;

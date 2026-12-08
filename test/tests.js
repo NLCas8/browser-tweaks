@@ -681,7 +681,7 @@ function depsPage({ withButton = true, checkedByUser = false } = {}) {
     <button>Mark as read</button></li>`;
   return fixture(`
     <button style="display:none">Mark as read</button>
-    ${withButton ? '<div class="bar"><button>Mark as read</button></div>' : ""}
+    ${withButton ? '<div class="bar js-notification-bulk-action"><button>Mark as read</button></div>' : ""}
     <ul>
       ${row("a", "chore(deps): bump uvicorn from 0.54.0 to 0.55.0")}
       ${row("b", "Chore(deps-dev): bump ty")}
@@ -724,7 +724,7 @@ test("auto read: waits while you have rows ticked, and untick when there is no b
 
 test("auto read: only the title counts, not the what's new list under it", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  const box = fixture(`<div><button>Mark as read</button></div><ul><li class="notification-unread">
+  const box = fixture(`<div class="js-notification-bulk-action"><button>Mark as read</button></div><ul><li class="notification-unread">
     <input type="checkbox" name="notification_ids[]" value="x">
     <a href="https://github.com/o/r/pull/1"><p>feat: add login</p></a>
     <ul class="tweaks-activity"><li>bot pushed a commit: chore(deps): bump uvicorn</li></ul></li></ul>`);
@@ -741,7 +741,7 @@ function dependabotPage({ checkedByUser = false } = {}) {
   document.getElementById("fixtures").innerHTML = "";
   return fixture(`
     <button style="display:none">Done</button>
-    <div class="bar"><button>Done</button><button>Mark as read</button></div>
+    <div class="bar"><span class="js-notification-bulk-action"><button>Done</button></span><span class="js-notification-bulk-action"><button>Mark as read</button></span></div>
     <ul>
       ${notificationRow("o/r", 1, at(0), { unread: false })}
       ${notificationRow("o/r", 2, at(0))}
@@ -791,6 +791,19 @@ test("dependabot done: presses Done for pull requests a bot opened, read or not"
   box.append(document.createElement("p")); // a page change
   await settle(300);
   eq(calls.filter((c) => /\/pulls\/\d+$/.test(c.path)).length, 4, "no new lookups for the same pull requests");
+});
+
+test("dependabot done: never presses a repository group's Mark as done", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  // No bulk bar, only the group header button that clears the whole group.
+  const box = fixture(`
+    <div class="js-grouped-notifications-mark-all-read-button"><button>Mark as done</button></div>
+    <ul>${notificationRow("o/r", 1, at(0), { unread: false })}</ul>`);
+  let pressed = 0;
+  box.querySelector("button").addEventListener("click", () => pressed++);
+  await settle(1300); // noticing the row, then up to a second looking for the bar
+  eq([pressed, tickedIds(box)], [0, []], "group button left alone, row unticked again");
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 test("dependabot done: waits while you have rows ticked", async () => {
