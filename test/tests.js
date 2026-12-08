@@ -541,6 +541,7 @@ test("notifications: one button marks shown merged and closed PRs as done", asyn
 // Answers fetch calls to api.github.com from `routes`: { path: { body, link, status } }.
 // A path matches exactly, or as a prefix when it ends with "*".
 function fakeGitHub(routes) {
+  GitHub.clearCache(); // answers cached for another test's routes would leak in
   const calls = [];
   window.fetch = async (url, options) => {
     const path = String(url).replace("https://api.github.com", "");
