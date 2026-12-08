@@ -646,7 +646,7 @@ test("what's new: shows the last events before the update, not mine", async () =
   const [pull, issue, read, quiet] = box.querySelectorAll("li.notifications-list-item");
   eq(
     activity(pull),
-    ["robin commented on code (mentions you): @me what about this?"],
+    ["robin commented on code (mentions you)"],
     "only what came after my own comment, later ones left out"
   );
   eq(activity(issue), ["ann assigned themselves", "ann closed it"], "issues work too, in plain words, without the cross-reference");
@@ -669,8 +669,15 @@ test("what's new: sums up when more than three things happened", () => {
   const summarize = feature("github-notifications-activity").summarize;
   const item = (time, who, kind, text, extra = {}) => ({ time, who, kind, text, mentions: false, ...extra });
   const text = (r) => r.lines.map((parts) => parts.map((p) => p.name ?? p).join(""));
-  const few = [item(1, "ann", "comment", "commented: hi"), item(2, "bob", "noise", "added the label \"x\""), item(3, "ann", "commit", "pushed a commit: fix")];
-  eq(text(summarize(few, 0)), ["ann commented: hi", "ann pushed a commit: fix"], "three or fewer: listed, without the label");
+  const few = [
+    item(1, "ann", "comment", "commented: hi", { brief: "commented" }),
+    item(2, "bob", "noise", "added the label \"x\""),
+    item(3, "ann", "commit", "pushed a commit: fix", { brief: "pushed a commit" }),
+    item(4, "bob", "verdict", "requested changes: no", { brief: "requested changes", verb: "requested changes" }),
+  ];
+  const fewResult = summarize(few, 0);
+  eq(text(fewResult), ["ann commented", "ann pushed a commit", "\u2717 bob requested changes"], "three or fewer: listed short, without the label");
+  assert(fewResult.tip.includes("ann commented: hi"), "the full text stays in the tooltip");
   eq(text(summarize([few[1]], 0)), ['bob added the label "x"'], "a label shows when nothing else happened");
 
   const many = [
@@ -680,7 +687,7 @@ test("what's new: sums up when more than three things happened", () => {
     item(7, "ann", "comment", "commented: @me look", { mentions: true }),
     item(8, "bob", "verdict", "requested changes: no", { verb: "requested changes" }),
     item(9, "bob", "comment", "commented on code: here"),
-    item(10, "ann", "verdict", "approved: @me nice", { verb: "approved", mentions: true }),
+    item(10, "ann", "verdict", "approved: @me nice", { verb: "approved", mentions: true, brief: "approved (mentions you)" }),
     item(11, "robin", "force_push", "force-pushed the branch"),
     item(12, "pat", "noise", "project v2 item status changed"),
     item(13, "ann", "comment", "commented: more"),
@@ -697,7 +704,7 @@ test("what's new: sums up when more than three things happened", () => {
   const crowd = ["a", "b", "c", "d"].map((who, i) => item(i + 1, who, "comment", "commented"));
   eq(text(summarize(crowd, 0)), ["4 comments by a, b and 2 others"], "many people");
   const quiet = summarize(many, 20);
-  eq(text(quiet), ["ann approved: @me nice", "robin force-pushed the branch", "ann commented: more"], "nothing since my action: the last three before it");
+  eq(text(quiet), ["\u2713 ann approved (mentions you)", "robin force-pushed the branch", "ann commented: more"], "nothing since my action: the last three before it");
   assert(quiet.tip.startsWith("Latest activity:"), "and the tooltip says so");
 });
 

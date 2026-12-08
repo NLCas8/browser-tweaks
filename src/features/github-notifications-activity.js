@@ -10,7 +10,8 @@
 //
 // It covers what others did since your own last action (a comment, review
 // or other event you made), up to the time the row was updated. With up to
-// three events, they are listed one per line. With more, they are summed up
+// three events, they are listed one per line, short (such as "ann
+// commented", without the comment itself). With more, they are summed up
 // in at most three lines, most important first: a state change ("merged
 // it"), each reviewer's verdict, the commits, the comments, then the rest.
 // For example "robin pushed 4 commits" or "5 comments by ann and bob (1
@@ -32,13 +33,18 @@
 // a fixed width.
 
 // Sums up what happened, as { lines, tip }. items are { time, who, text,
-// kind, mentions, verb } in time order (verb only for verdicts), without your own; kind is "comment",
+// kind, mentions, verb, brief } in time order (verb only for verdicts; brief
+// is the text without quoted words, when it has them), without your own; kind is "comment",
 // "verdict", "commit", "force_push", "state", "noise" or "other". lastMine is
 // the time of your last action, or 0. Each line is a list of parts: text,
 // or { name } for a login shown in bold. Kept outside run() so the tests can
 // call it directly.
 function summarizeActivity(items, lastMine, show = 3) {
+  const MARKS = { approved: "\u2713 ", "requested changes": "\u2717 " };
   const line = (i) => [{ name: i.who }, ` ${i.text}`];
+  // The short form for the list: without the quoted text, which stays in
+  // the tooltip, and with a mark for a verdict.
+  const brief = (i) => [MARKS[i.verb] ?? "", { name: i.who }, ` ${i.brief ?? i.text}`];
   const plain = (parts) => parts.map((p) => p.name ?? p).join("");
   const since = items.filter((i) => i.time > lastMine);
   // Nothing new since your last action: what came before it.
@@ -51,7 +57,7 @@ function summarizeActivity(items, lastMine, show = 3) {
   if (shown.length > MAX_TIP) tipLines.unshift(`... and ${shown.length - MAX_TIP} earlier`);
   const tip = [lastMine && since.length ? "Since your last action:" : "Latest activity:", ...tipLines].join("\n");
 
-  if (!since.length || shown.length <= show) return { lines: shown.slice(-show).map(line), tip };
+  if (!since.length || shown.length <= show) return { lines: shown.slice(-show).map(brief), tip };
 
   // "alice", "alice and bob", "alice, bob and 2 others" as parts.
   function names(list) {
@@ -65,12 +71,11 @@ function summarizeActivity(items, lastMine, show = 3) {
 
   const lines = [];
   const state = of("state").at(-1);
-  if (state) lines.push(line(state));
+  if (state) lines.push(brief(state));
 
   const verdicts = new Map();
   for (const i of of("verdict")) verdicts.set(i.who, i);
   if (verdicts.size) {
-    const MARKS = { approved: "\u2713 ", "requested changes": "\u2717 " };
     lines.push(
       [...verdicts.values()].flatMap((i, n) => [
         n ? ", " : "",
@@ -88,7 +93,7 @@ function summarizeActivity(items, lastMine, show = 3) {
     const parts = who.length === 1 ? [who[0], ` pushed ${plural(commits.length, "commit")}`] : [`${plural(commits.length, "commit")} by `, ...who];
     lines.push(forced.length ? [...parts, " (force-pushed)"] : parts);
   } else if (forced.length) {
-    lines.push(line(forced.at(-1)));
+    lines.push(brief(forced.at(-1)));
   }
 
   const comments = of("comment");
@@ -100,7 +105,7 @@ function summarizeActivity(items, lastMine, show = 3) {
   }
 
   const other = of("other");
-  if (other.length) lines.push(other.length === 1 ? line(other[0]) : [...line(other.at(-1)), ` (+${other.length - 1} more)`]);
+  if (other.length) lines.push(other.length === 1 ? brief(other[0]) : [...brief(other.at(-1)), ` (+${other.length - 1} more)`]);
 
   return { lines: lines.slice(0, show), tip };
 }
@@ -200,22 +205,27 @@ Tweaks.register({
       let text;
       let kind = NOISE.has(e.event) ? "noise" : STATES.has(e.event) ? "state" : "other";
       let verb;
+      let brief;
       switch (e.event) {
         case "commented":
           text = `commented${mention}${quote}`;
+          brief = `commented${mention}`;
           kind = "comment";
           break;
         case "code_comment":
           text = `commented on code${mention}${quote}`;
+          brief = `commented on code${mention}`;
           kind = "comment";
           break;
         case "reviewed":
           verb = reviews[e.state] ?? "reviewed";
           text = `${verb}${mention}${quote}`;
+          brief = `${verb}${mention}`;
           kind = e.state === "approved" || e.state === "changes_requested" ? "verdict" : "comment";
           break;
         case "committed":
           text = `pushed a commit: ${short(e.message)}`;
+          brief = "pushed a commit";
           kind = "commit";
           break;
         case "head_ref_force_pushed":
@@ -247,7 +257,7 @@ Tweaks.register({
         default:
           text = phrases[e.event] ?? (e.event ?? "changed it").replace(/_/g, " ");
       }
-      return { time, who, text, kind, mentions, verb };
+      return { time, who, text, kind, mentions, verb, brief };
     }
 
     // Your own actions, as in the status label: tidying up, such as adding
