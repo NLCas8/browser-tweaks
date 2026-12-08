@@ -5,10 +5,8 @@
 // GitHub's own search box filter the rows on the page as you type: a row
 // stays when its text holds every word. Filters still go to GitHub when you
 // press Enter, and the words keep filtering after the page loads. It also
-// adds, next to "Select all":
-// - buttons that tick the checkbox of every shown pull request that is
-//   merged or closed, so GitHub's own bar can mark them done in one go
-// - a button that does both and presses GitHub's own "Done" right away
+// adds a button that ticks every shown merged or closed pull request and
+// presses GitHub's own "Done" for them right away.
 //
 // ponytail: the words only filter the page you are on (GitHub shows 25 or
 // 50 per page). Searching all pages would need fetching the other pages.
@@ -23,7 +21,7 @@ Tweaks.register({
   name: "Search and select",
   section: "github-notifications",
   description:
-    "Makes plain words in GitHub's notification search filter the notifications on the page as you type, and adds buttons to select all merged or closed pull requests, and one to mark them all as done.",
+    "Makes plain words in GitHub's notification search filter the notifications on the page as you type, and adds a button that marks all merged and closed pull requests as done.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
@@ -79,15 +77,6 @@ Tweaks.register({
 
     // Ticks the box through a click, so GitHub's script notices it and shows
     // its "Mark as done" bar.
-    function select(state) {
-      for (const row of rows()) {
-        if (row.classList.contains("tweaks-notif-hidden")) continue;
-        if (!row.querySelector(STATES[state])) continue;
-        const box = row.querySelector(ROW_CHECKBOX);
-        if (!box.checked) box.click();
-      }
-    }
-
     function button(label, onClick) {
       const b = document.createElement("button");
       b.type = "button";
@@ -134,8 +123,6 @@ Tweaks.register({
       const group = document.createElement("span");
       group.className = "tweaks-notif-buttons";
       group.append(
-        button("Select merged PRs", () => select("merged")),
-        button("Select closed PRs", () => select("closed")),
         button("Mark merged and closed as done", markDone)
       );
       const status = document.createElement("span");

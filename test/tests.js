@@ -432,7 +432,7 @@ function notification(id, title, icon) {
 
 const githubSearch = '<input type="text" id="notifications-search-input" name="query" placeholder="Search notifications">';
 
-test("notifications: search hides rows, buttons tick merged or closed PRs", async () => {
+test("notifications: search hides rows, one button next to Select all", async () => {
   feature("github-notifications-search").run();
   const box = fixture(`${githubSearch}<div class="Box"><div class="Box-header">
     <label><input type="checkbox" data-check-all> Select all</label></div><ul>
@@ -447,7 +447,6 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
   eq(document.querySelectorAll(".tweaks-notif-bar").length, 0, "no search box of our own");
   const rows = [...box.querySelectorAll("li")];
   const shown = () => rows.filter((r) => getComputedStyle(r).display !== "none").map((r) => r.textContent.trim());
-  const ticked = () => rows.filter((r) => r.querySelector("input").checked).length;
 
   search.value = "LOGIN  fix";
   search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -461,16 +460,7 @@ test("notifications: search hides rows, buttons tick merged or closed PRs", asyn
   const label = box.querySelector("label");
   const group = label.nextElementSibling;
   assert(group?.classList.contains("tweaks-notif-buttons"), "buttons right after Select all");
-  const [merged, closed] = group.querySelectorAll("button");
-  let changes = 0;
-  box.addEventListener("change", () => changes++);
-  merged.click();
-  eq(rows.map((r) => r.querySelector("input").checked), [true, false, false, false], "only shown merged PRs");
-  eq(changes, 1, "GitHub hears about the tick");
-  closed.click();
-  closed.click();
-  eq(ticked(), 2, "closed added, a second click does not untick");
-  eq(label.querySelector("input").checked, false, "Select all itself untouched");
+  eq([...group.querySelectorAll("button")].map((b) => b.textContent), ["Mark merged and closed as done"], "only the done button");
 
   search.value = "";
   search.dispatchEvent(new Event("input", { bubbles: true }));
