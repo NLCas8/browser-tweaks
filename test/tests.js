@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-auto-read"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -667,6 +667,69 @@ test("what's new: at most four API calls run at once", async () => {
   assert(total > 10, `many calls made (${total})`);
   eq(most, 4, "most calls at once");
   stub.local = {};
+});
+
+// ---------------------------------------------------------------- mark dependency updates as read
+
+function depsPage({ withButton = true, checkedByUser = false } = {}) {
+  document.getElementById("fixtures").innerHTML = ""; // no ticked rows left by other tests
+  const row = (id, title, unread = true) => `<li class="${unread ? "notification-unread" : "notification-read"}">
+    <input type="checkbox" name="notification_ids[]" value="${id}"> <p>${title}</p>
+    <button>Mark as read</button></li>`;
+  return fixture(`
+    <button style="display:none">Mark as read</button>
+    ${withButton ? '<div class="bar"><button>Mark as read</button></div>' : ""}
+    <ul>
+      ${row("a", "chore(deps): bump uvicorn from 0.54.0 to 0.55.0")}
+      ${row("b", "Chore(deps-dev): bump ty")}
+      ${row("c", "chore(deps): already read", false)}
+      ${row("d", "feat: add login")}
+      ${row("e", "chore: tidy the deps folder")}
+    </ul>`.replace('value="d">', checkedByUser ? 'value="d" checked>' : 'value="d">'));
+}
+
+const tickedIds = (box) => [...box.querySelectorAll("li input:checked")].map((b) => b.value);
+
+test("auto read: ticks unread dependency updates and presses Mark as read", async () => {
+  const box = depsPage();
+  const pressed = [];
+  for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed.push([b.closest(".bar") ? "bar" : "other", tickedIds(box)]));
+  feature("github-notifications-auto-read").run();
+  await settle();
+  eq(pressed, [["bar", ["a", "b"]]], "only the shown bar button, with the two unread updates ticked");
+});
+
+test("auto read: waits while you have rows ticked, and untick when there is no button", async () => {
+  // The feature still runs from the test above; a second copy would undo its ticks.
+  let box = depsPage({ checkedByUser: true });
+  await settle();
+  eq(tickedIds(box), ["d"], "your own selection is left as it was");
+
+  box = depsPage({ withButton: false });
+  let pressed = 0;
+  for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed++);
+  let rowClicks = 0;
+  box.querySelector('input[value="a"]').addEventListener("click", () => rowClicks++);
+  await settle(1300); // noticing the page, then up to a second looking for the button
+  eq(pressed, 0, "no hidden or row button pressed");
+  eq(tickedIds(box), [], "rows unticked again");
+  box.append(document.createElement("p")); // a page change, which would trigger a retry
+  await settle(1300);
+  eq(rowClicks, 2, "ticked and unticked once, not tried again");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("auto read: only the title counts, not the what's new list under it", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div><button>Mark as read</button></div><ul><li class="notification-unread">
+    <input type="checkbox" name="notification_ids[]" value="x">
+    <a href="https://github.com/o/r/pull/1"><p>feat: add login</p></a>
+    <ul class="tweaks-activity"><li>bot pushed a commit: chore(deps): bump uvicorn</li></ul></li></ul>`);
+  let pressed = 0;
+  box.querySelector("button").addEventListener("click", () => pressed++);
+  await settle(300);
+  eq([tickedIds(box), pressed], [[], 0], "not ticked, nothing pressed");
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- runner
