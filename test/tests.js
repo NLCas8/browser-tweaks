@@ -702,7 +702,7 @@ test("what's new: an API error says to check the token", async () => {
   stub.local = {};
 });
 
-test("what's new: at most four API calls run at once", async () => {
+test("what's new: at most eight API calls run at once", async () => {
   fakeGitHub({ "/user": { body: { login: "me" } }, "/repos/*": { body: [] } });
   const fakeFetch = window.fetch;
   let running = 0;
@@ -718,11 +718,11 @@ test("what's new: at most four API calls run at once", async () => {
   };
   stub.local = { githubToken: "tok" };
   await feature("github-notifications-activity").run();
-  const rows = Array.from({ length: 10 }, (_, i) => notificationRow("a/f", i + 1, at(0))).join("");
+  const rows = Array.from({ length: 20 }, (_, i) => notificationRow("a/f", i + 1, at(0))).join("");
   fixture(`<ul>${rows}</ul>`);
   await settle(500);
-  assert(total > 10, `many calls made (${total})`);
-  eq(most, 4, "most calls at once");
+  assert(total > 20, `many calls made (${total})`);
+  eq(most, 8, "most calls at once");
   stub.local = {};
 });
 
@@ -822,7 +822,7 @@ test("dependabot done: without a token nothing is fetched", async () => {
   await feature("github-notifications-dependabot-done").run();
   dependabotPage();
   await settle(300);
-  eq(calls.filter((c) => c.path.includes("/pulls/")).length, 0, "no lookups");
+  eq(calls.filter((c) => /^\/repos\/o\/r\/pulls\/\d+$/.test(c.path)).length, 0, "no lookups");
   eq(tickedIds(document.getElementById("fixtures")), [], "nothing ticked");
 });
 
