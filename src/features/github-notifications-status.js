@@ -27,7 +27,10 @@
 // means since your own last action on it (a comment, review or other event
 // you made). Commits carry no GitHub login, so your own commits do not count
 // as an action. Only the last two pages of the timeline (200 events) and the
-// code comments of the last day before the update are read.
+// code comments of the last day before the update are read. Review requests
+// to a team you are in are not detected. GitHub works out "mergeable" in the
+// background, so it can be unknown for a moment, and then neither "Ready to
+// merge" nor "Merge conflict" shows.
 //
 // Markup: GitHub's right column (avatars, reason, time) is the
 // ".flex-md-row-reverse" element of the row; the reason is its "span.f6".
@@ -38,9 +41,14 @@
 function notificationStatus({ me, isPull, details, events, comments = [] }) {
   const timeOf = (e) => Date.parse(e.submitted_at ?? e.created_at ?? e.committer?.date ?? "") || 0;
   const actorOf = (e) => e.actor?.login ?? e.user?.login;
-  // Events whose actor is the person it happened to, not the one who did it.
-  const NOT_AN_ACTION = new Set(["mentioned", "subscribed", "unsubscribed"]);
-  const mine = (e) => actorOf(e) === me && !NOT_AN_ACTION.has(e.event);
+  // Only events that answer something count as your action. Tidying up,
+  // such as adding a label, does not, or it would hide a mention or reply
+  // you have not answered.
+  const ACTIONS = new Set([
+    "commented", "reviewed", "head_ref_force_pushed", "ready_for_review", "convert_to_draft",
+    "review_requested", "reopened", "closed", "merged",
+  ]);
+  const mine = (e) => actorOf(e) === me && ACTIONS.has(e.event);
 
   const myTimes = [...events.filter(mine), ...comments.filter((c) => c.user?.login === me)].map(timeOf);
   const lastMine = Math.max(0, ...myTimes);
@@ -48,7 +56,7 @@ function notificationStatus({ me, isPull, details, events, comments = [] }) {
   const count = (n, word) => `${n} new ${word}${n === 1 ? "" : "s"}`;
 
   // 13: merged or closed.
-  if (details.merged || details.merged_at || details.pull_request?.merged_at) return { label: "Merged", kind: "muted" };
+  if (details.merged || details.merged_at) return { label: "Merged", kind: "muted" };
   if (details.state === "closed") return { label: "Closed", kind: "muted" };
 
   const isAuthor = details.user?.login === me;
