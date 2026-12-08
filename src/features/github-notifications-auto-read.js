@@ -25,6 +25,9 @@ Tweaks.register({
     const tried = new WeakSet();
 
     const rowOf = (box) => box.closest("li") ?? box.parentElement;
+    // Only the link to the pull request or issue holds the title. The rest
+    // of the row can hold other text, such as the "what's new" list.
+    const titleOf = (row) => (row.querySelector('a[href*="/pull/"], a[href*="/issues/"]') ?? row).textContent;
 
     // GitHub's bulk "Mark as read" button: shown, and not inside a row.
     function markAsReadButton() {
@@ -41,20 +44,23 @@ Tweaks.register({
       if (boxes.some((b) => b.checked)) return;
       const targets = boxes.filter((b) => {
         const row = rowOf(b);
-        return !tried.has(b) && row.classList.contains("notification-unread") && DEPS_TITLE.test(row.textContent);
+        return !tried.has(b) && row.classList.contains("notification-unread") && DEPS_TITLE.test(titleOf(row));
       });
       if (!targets.length) return;
       for (const b of targets) {
         tried.add(b);
         b.click(); // a click, so GitHub's script shows its bar
       }
-      // Give GitHub a moment to show its bar, then press it. Without the
-      // button, untick the rows again.
-      setTimeout(() => {
+      // Wait for GitHub to show its bar (up to a second), then press it.
+      // Without the button, untick the rows again.
+      let waits = 0;
+      const press = () => {
         const button = markAsReadButton();
         if (button) button.click();
+        else if (++waits < 20) setTimeout(press, 50);
         else for (const b of targets) if (b.checked) b.click();
-      }, 50);
+      };
+      setTimeout(press, 50);
     });
   },
 });

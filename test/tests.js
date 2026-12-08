@@ -710,12 +710,25 @@ test("auto read: waits while you have rows ticked, and untick when there is no b
   for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => pressed++);
   let rowClicks = 0;
   box.querySelector('input[value="a"]').addEventListener("click", () => rowClicks++);
-  await settle(300); // noticing the page, then the pause before looking for the button
+  await settle(1300); // noticing the page, then up to a second looking for the button
   eq(pressed, 0, "no hidden or row button pressed");
   eq(tickedIds(box), [], "rows unticked again");
   box.append(document.createElement("p")); // a page change, which would trigger a retry
-  await settle(300);
+  await settle(1300);
   eq(rowClicks, 2, "ticked and unticked once, not tried again");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("auto read: only the title counts, not the what's new list under it", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const box = fixture(`<div><button>Mark as read</button></div><ul><li class="notification-unread">
+    <input type="checkbox" name="notification_ids[]" value="x">
+    <a href="https://github.com/o/r/pull/1"><p>feat: add login</p></a>
+    <ul class="tweaks-activity"><li>bot pushed a commit: chore(deps): bump uvicorn</li></ul></li></ul>`);
+  let pressed = 0;
+  box.querySelector("button").addEventListener("click", () => pressed++);
+  await settle(300);
+  eq([tickedIds(box), pressed], [[], 0], "not ticked, nothing pressed");
   document.getElementById("fixtures").innerHTML = "";
 });
 
