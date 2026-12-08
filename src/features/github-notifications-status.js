@@ -149,9 +149,10 @@ function notificationStatus({ me, isPull, details, events, comments = [], reason
     return { label: "Waiting on others", kind: "muted" };
   }
 
-  // Your team was asked, and someone else gave the review instead.
-  const othersReviews = events.filter((e) => e.event === "reviewed" && actorOf(e) !== me);
-  if (viaTeam && teamAsks.length && !myReviews.length && othersReviews.length) {
+  // Your team was asked, and someone else gave the review since.
+  const lastAsk = Math.max(0, ...teamAsks.map(timeOf));
+  const othersReviews = events.filter((e) => e.event === "reviewed" && actorOf(e) !== me && timeOf(e) > lastAsk);
+  if (viaTeam && lastAsk && !myReviews.some((e) => timeOf(e) > lastAsk) && othersReviews.length) {
     return { label: `Reviewed by ${actorOf(othersReviews.at(-1))}`, kind: "muted" };
   }
 

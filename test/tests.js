@@ -957,6 +957,7 @@ test("status: picks the most urgent label", () => {
     ["team review requested", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, "Team review requested"],
     ["team requested, but not my team", { reason: "subscribed", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -50)] }, null],
     ["team requested again after my review", { reason: "review requested", details: pr({ requested_teams: [{ slug: "t" }] }), events: [teamAsk("t", -90), ev.reviewed("me", "approved", -50), teamAsk("t", -10)] }, "Team review requested"],
+    ["a review from before the team was asked does not count", { reason: "review requested", details: pr(), events: [ev.reviewed("bob", "approved", -90), teamAsk("t", -50)] }, null],
     ["my team was asked, someone else reviewed", { reason: "review requested", details: pr(), events: [teamAsk("t", -90), ev.reviewed("bob", "approved", -50), ev.reviewed("ann", "commented", -10)] }, "Reviewed by ann"],
   ];
   for (const [name, input, want] of cases) {
