@@ -3,6 +3,8 @@
 // Each feature file calls Tweaks.register({...}) with:
 //   id           unique key, also used to store the on/off setting
 //   name         short label shown in the options page
+//   section      which section of the options page it is listed in, for
+//                example "github-diffs" (see src/options/options.html)
 //   description  one sentence shown in the options page
 //   matches      function(url) returning true when the feature applies to a page
 //   defaultOn    whether the feature is on before the user changes anything

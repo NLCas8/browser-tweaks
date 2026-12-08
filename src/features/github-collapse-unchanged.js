@@ -22,7 +22,8 @@
 
 Tweaks.register({
   id: "github-collapse-unchanged",
-  name: "GitHub: collapse unchanged parts of rich diffs",
+  name: "Collapse unchanged parts",
+  section: "github-diffs",
   description:
     "Hides unchanged sections in rich diffs and keeps the blocks around each change, with a bar to show the hidden part.",
   matches: (url) => url.hostname === "github.com",

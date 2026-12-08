@@ -2,29 +2,77 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Browser Tweaks</title>
+    <title>Browser Tweaks options</title>
     <link rel="stylesheet" href="options.css" />
     <link rel="icon" href="../../icons/icon-32.png" />
   </head>
   <body>
     <main>
-      <h1>Browser Tweaks</h1>
-      <p class="hint">Turn tweaks on or off. Reload the page you are on to apply a change.</p>
-      <ul id="features"></ul>
-      <p id="status" role="status"></p>
+      <header>
+        <img src="../../icons/icon-48.png" alt="" width="48" height="48" />
+        <div>
+          <h1>Browser Tweaks</h1>
+          <p class="hint">
+            Turn tweaks on or off. Changes are saved at once. Reload the page
+            you are on to apply them.
+          </p>
+        </div>
+      </header>
 
-      <h2>GitHub token</h2>
-      <p class="hint">
-        Needed for "what's new in notifications". Create a fine-grained token in
-        GitHub (Settings, Developer settings, Fine-grained tokens) that can only
-        read: set Metadata, Issues and Pull requests to "Read-only", for the
-        organizations you want. It is kept in this browser only.
-      </p>
-      <form id="token-form">
-        <input type="password" id="token" autocomplete="off" aria-label="GitHub token" />
-        <button type="submit">Save token</button>
-      </form>
-      <p id="token-status" role="status"></p>
+      <!--
+        Each feature names its section with `section` in Tweaks.register.
+        options.js puts it in the list with the same data-section. A feature
+        without a known section goes in "Other".
+      -->
+      <section class="site" aria-labelledby="site-github">
+        <h2 id="site-github">GitHub</h2>
+
+        <section class="group" aria-labelledby="group-github-diffs">
+          <h3 id="group-github-diffs">Markdown diffs in pull requests and commits</h3>
+          <p class="hint">
+            GitHub can show a changed Markdown file (or other prose file) in
+            two ways: the source diff, with the raw text line by line, or the
+            rich diff, with the file rendered as it would look on the page.
+            These tweaks make the rich diff the default and easier to read.
+          </p>
+          <ul class="features" data-section="github-diffs"></ul>
+        </section>
+
+        <section class="group" aria-labelledby="group-github-notifications">
+          <h3 id="group-github-notifications">Notifications</h3>
+          <p class="hint">
+            For your notifications inbox at
+            <a href="https://github.com/notifications">github.com/notifications</a>.
+          </p>
+          <ul class="features" data-section="github-notifications"></ul>
+
+          <div class="token">
+            <h4>GitHub token</h4>
+            <p class="hint">
+              Only needed for "What's new". Create a
+              <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a>
+              that can only read. Pick as resource owner yourself or the
+              organization whose private repositories you want covered (an
+              organization may need to approve it). Under Repository
+              permissions, set Issues and Pull requests to "Read-only". The
+              token is kept in this browser only (not synced) and is only sent
+              to api.github.com.
+            </p>
+            <form id="token-form">
+              <input type="password" id="token" autocomplete="off" aria-label="GitHub token" placeholder="github_pat_..." />
+              <button type="submit">Save token</button>
+            </form>
+            <p id="token-status" role="status"></p>
+          </div>
+        </section>
+      </section>
+
+      <section class="site" id="other" aria-labelledby="site-other" hidden>
+        <h2 id="site-other">Other</h2>
+        <ul class="features" data-section="other"></ul>
+      </section>
+
+      <p id="status" role="status"></p>
     </main>
 
     <!-- Load the core and every feature so this page can list them. -->

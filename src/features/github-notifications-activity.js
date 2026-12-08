@@ -20,9 +20,10 @@
 
 Tweaks.register({
   id: "github-notifications-activity",
-  name: "GitHub: what's new in notifications",
+  name: "What's new",
+  section: "github-notifications",
   description:
-    "Under each unread notification, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token (see below).",
+    "Under each unread notification, shows what happened last, such as a new comment or a review. Needs a read-only GitHub token, saved below.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   async run() {

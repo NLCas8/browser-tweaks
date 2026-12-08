@@ -16,9 +16,10 @@
 
 Tweaks.register({
   id: "github-notifications-search",
-  name: "GitHub: search and select notifications",
+  name: "Search and select",
+  section: "github-notifications",
   description:
-    "Adds a search box for titles to the notifications page, and buttons to select all merged or closed pull requests.",
+    "Adds a search box that filters the notifications on the page you are on, and buttons to select all merged or closed pull requests.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
@@ -84,7 +85,7 @@ Tweaks.register({
       const search = document.createElement("input");
       search.type = "search";
       search.className = "form-control input-sm";
-      search.placeholder = "Search titles on this page";
+      search.placeholder = "Search notifications on this page";
       search.setAttribute("aria-label", "Search notifications on this page");
       search.value = query;
       search.addEventListener("input", () => {

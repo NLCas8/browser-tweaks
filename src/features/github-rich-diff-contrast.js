@@ -18,7 +18,8 @@
 
 Tweaks.register({
   id: "github-rich-diff-contrast",
-  name: "GitHub: stronger colors in rich diffs",
+  name: "Stronger colors",
+  section: "github-diffs",
   description:
     "Makes added (green) and removed (red) text and the change bars in rich diffs easier to see, especially on the dark theme.",
   matches: (url) => url.hostname === "github.com",
