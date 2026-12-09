@@ -697,6 +697,30 @@ test("threads: review comments show under their block, resolved ones folded", as
   }
 });
 
+test("threads: anything in a comment that could run code is removed", async () => {
+  const nodes = [
+    reviewThread("docs/install.md", 6, [
+      ["gus", '<p>hi <img src="x.png" onerror="window.tweaksRan=1"><a href="javascript:window.tweaksRan=2">x</a></p><script>window.tweaksRan=3</script>'],
+    ]),
+  ];
+  fakeGitHub({
+    "/graphql": { body: { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes } } } } } },
+  });
+  stub.local = { githubToken: "tok" };
+  const threads = feature("github-rich-diff-threads");
+  threads.pagePath = () => "/a/b/pull/9/files";
+  try {
+    const { file } = classicCommentFile();
+    await settle(300);
+    const body = file.querySelector(".tweaks-thread-body");
+    eq(body.innerHTML, '<p>hi <img src="x.png"><a>x</a></p>', "handlers, javascript: links and scripts gone");
+    eq(window.tweaksRan, undefined, "nothing ran");
+  } finally {
+    threads.pagePath = () => "/";
+    stub.local = {};
+  }
+});
+
 test("threads: nothing without a token", async () => {
   const calls = fakeGitHub({});
   stub.local = {};

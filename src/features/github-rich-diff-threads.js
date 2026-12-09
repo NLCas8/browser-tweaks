@@ -27,7 +27,8 @@
 // one of its lines.
 //
 // The comment text is GitHub's own rendered HTML (bodyHTML), which GitHub
-// has already made safe, the same HTML it puts on its own pages.
+// has already made safe, the same HTML it puts on its own pages. As a
+// second guard, safeHtml() removes anything that could run code.
 //
 // If GitHub changes its HTML and this stops working, see src/rich-diff.js.
 
@@ -158,7 +159,10 @@ Tweaks.register({
 
     async function load(pull) {
       const key = `${pull.owner}/${pull.name}#${pull.num}`;
-      const state = { key, at: Date.now(), threads: null };
+      // The threads from the last load of this pull request, if any, to
+      // compare with. Until the new ones are there, those stay in use.
+      const before = loaded?.key === key ? loaded.threads : null;
+      const state = { key, at: Date.now(), threads: before };
       loaded = state;
       const auth = await GitHub.token();
       if (!auth) return;
@@ -181,6 +185,9 @@ Tweaks.register({
       }
       if (loaded !== state) return;
       state.threads = threads.filter((t) => !t.isOutdated && t.line != null && t.comments.nodes.length);
+      // Drawn again only when something changed, so a thread you opened
+      // stays open.
+      if (JSON.stringify(state.threads) === JSON.stringify(before)) return;
       version++;
       draw();
     }
@@ -209,11 +216,27 @@ Tweaks.register({
       return on(thread.diffSide, thread.line) || on(thread.startDiffSide ?? thread.diffSide, thread.startLine);
     }
 
-    const plainText = (html) => {
-      const div = document.createElement("div");
-      div.innerHTML = html;
-      return div.textContent.trim().replace(/\s+/g, " ");
-    };
+    // GitHub's comment HTML as page nodes. GitHub has made it safe already;
+    // as a second guard, anything that could run code is removed. It is
+    // parsed with DOMParser, which loads and runs nothing while parsing.
+    function safeHtml(html) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      for (const el of doc.body.querySelectorAll("script, style, iframe, frame, object, embed, link, meta, base, form")) {
+        el.remove();
+      }
+      for (const el of doc.body.querySelectorAll("*")) {
+        for (const attr of [...el.attributes]) {
+          const value = attr.value.trim().toLowerCase();
+          if (attr.name.startsWith("on") || value.startsWith("javascript:") || value.startsWith("data:text/html")) {
+            el.removeAttribute(attr.name);
+          }
+        }
+      }
+      return [...doc.body.childNodes];
+    }
+
+    const plainText = (html) =>
+      new DOMParser().parseFromString(html, "text/html").body.textContent.trim().replace(/\s+/g, " ");
 
     function commentEl(c) {
       const box = document.createElement("div");
@@ -238,7 +261,7 @@ Tweaks.register({
       meta.append(who, link);
       const body = document.createElement("div");
       body.className = "tweaks-thread-body";
-      body.innerHTML = c.bodyHTML;
+      body.append(...safeHtml(c.bodyHTML));
       box.append(meta, body);
       return box;
     }
