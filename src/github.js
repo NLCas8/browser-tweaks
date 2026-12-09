@@ -105,6 +105,83 @@ var GitHub = (() => {
     return cached(`details ${repo}#${num}@${updated}`, async () => (await api(path, auth)).data);
   }
 
+  // ------------------------------------------------------------ diff files
+  //
+  // Helpers for the files of a pull request or commit diff, shared by the
+  // rich diff features. GitHub has two diff views:
+  // - classic view (/pull/N/files, logged out, some commits): each file is an
+  //   element with id="diff-<hash>" (or class "file"), the path is in
+  //   data-tagsearch-path, and the source/rich toggle has an aria-label.
+  // - new "Files changed" view (/pull/N/changes, commits): each file is a
+  //   role="region" without an id, the path is the text of the header link,
+  //   and the toggle takes its name from a tooltip (aria-labelledby).
+
+  const RICH_LABEL = /^display (the )?rich diff$/i;
+  const SOURCE_LABEL = /^display (the )?source diff$/i;
+
+  // The accessible name of a button, from aria-label or aria-labelledby.
+  function labelOf(el) {
+    const direct = el.getAttribute("aria-label");
+    if (direct) return direct.trim();
+    const ids = el.getAttribute("aria-labelledby");
+    if (!ids) return "";
+    return ids
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+      .trim();
+  }
+
+  // Whether a toggle button is the one switched on.
+  function isActive(btn) {
+    return (
+      btn.getAttribute("aria-pressed") === "true" ||
+      btn.getAttribute("aria-current") === "true" ||
+      btn.classList.contains("selected")
+    );
+  }
+
+  // The element that holds one whole file (header and content), for any
+  // element inside it.
+  // - pull requests: an element with id="diff-<hash>".
+  // - classic commit view: an element with the "file" class.
+  // - new commit view: no id or class to go by, only role="region" (one
+  //   per file).
+  function diffFile(el) {
+    let file = el.closest('[id^="diff-"]');
+    while (file && !/^diff-[0-9a-f]{32,}$/.test(file.id)) {
+      file = file.parentElement?.closest('[id^="diff-"]');
+    }
+    return file ?? el.closest(".file") ?? el.closest('[role="region"]');
+  }
+
+  // The path of a file element, or "" when it cannot be found. The classic
+  // view has it in data-tagsearch-path; the new view shows it as the text of
+  // the header link, with invisible text direction marks around it.
+  function diffFilePath(file) {
+    const holder = file.closest("[data-tagsearch-path]") ??
+      file.querySelector("[data-tagsearch-path], [data-path], [data-file-path]");
+    const fromData =
+      holder?.dataset.tagsearchPath ??
+      holder?.dataset.path ??
+      holder?.dataset.filePath;
+    if (fromData) return fromData;
+    for (const link of file.querySelectorAll("a")) {
+      const text = (link.title || link.textContent)
+        .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+        .trim();
+      if (/^[^\s]+\.[A-Za-z0-9]+$/.test(text)) return text;
+    }
+    return "";
+  }
+
+  // The source and rich toggle buttons of a file, each null when missing.
+  function diffToggles(file) {
+    const buttons = [...file.querySelectorAll("button[aria-label], button[aria-labelledby]")];
+    const find = (re) => buttons.find((b) => re.test(labelOf(b))) ?? null;
+    return { source: find(SOURCE_LABEL), rich: find(RICH_LABEL) };
+  }
+
   // ---------------------------------------------------------- notifications
   //
   // Markup: each notification is a row holding a checkbox named
@@ -237,6 +314,13 @@ var GitHub = (() => {
     timeline,
     codeComments,
     details,
+    RICH_LABEL,
+    SOURCE_LABEL,
+    labelOf,
+    isActive,
+    diffFile,
+    diffFilePath,
+    diffToggles,
     ROW_CHECKBOX,
     rowBoxes,
     rowOf,

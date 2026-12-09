@@ -31,6 +31,8 @@ notifications inbox into a list you can work through quickly.
 
 - Opens the rendered (rich) diff by default, with unchanged parts folded
   away, stronger colors and table changes shown cell by cell.
+- Comment on a line from the rich diff: a **+** on each changed block
+  shows its source lines and opens GitHub's comment box on the one you pick.
 
 Every tweak can be turned on or off. See the [full list](docs/reference/features.md).
 

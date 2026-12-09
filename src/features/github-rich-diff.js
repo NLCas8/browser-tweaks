@@ -21,7 +21,8 @@
 // off, with a limit per button and a pause between tries.
 //
 // If GitHub changes its HTML and this stops working, inspect the toggle button
-// and update RICH_LABEL, SOURCE_LABEL or fileKey() below.
+// and update RICH_LABEL, SOURCE_LABEL or diffFile() in src/github.js, or
+// fileKey() below.
 
 Tweaks.register({
   id: "github-rich-diff",
@@ -32,8 +33,9 @@ Tweaks.register({
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
-    const RICH_LABEL = /^display (the )?rich diff$/i;
-    const SOURCE_LABEL = /^display (the )?source diff$/i;
+    const { RICH_LABEL, SOURCE_LABEL, labelOf, isActive } = GitHub;
+    const fileElement = GitHub.diffFile;
+    const filePath = GitHub.diffFilePath;
 
     const MAX_TRIES = 5;
     // Long enough for a slow rich view to finish loading before a retry.
@@ -63,67 +65,12 @@ Tweaks.register({
       return rich;
     }
 
-    // The accessible name of a button, from aria-label or aria-labelledby.
-    function labelOf(el) {
-      const direct = el.getAttribute("aria-label");
-      if (direct) return direct.trim();
-      const ids = el.getAttribute("aria-labelledby");
-      if (!ids) return "";
-      return ids
-        .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent ?? "")
-        .join(" ")
-        .trim();
-    }
-
-    function isActive(btn) {
-      return (
-        btn.getAttribute("aria-pressed") === "true" ||
-        btn.getAttribute("aria-current") === "true" ||
-        btn.classList.contains("selected")
-      );
-    }
-
-    // The element that holds one whole file (header and content).
-    // - pull requests: an element with id="diff-<hash>".
-    // - classic commit view: an element with the "file" class.
-    // - new commit view: no id or class to go by, only role="region" (one
-    //   per file). Without this, commit pages found no file, so no file
-    //   counted as prose and Markdown was never switched.
-    function fileElement(btn) {
-      let el = btn.closest('[id^="diff-"]');
-      while (el && !/^diff-[0-9a-f]{32,}$/.test(el.id)) {
-        el = el.parentElement?.closest('[id^="diff-"]');
-      }
-      return el ?? btn.closest(".file") ?? btn.closest('[role="region"]');
-    }
-
     // Only prose files are switched. GitHub also offers a rich view for other
     // files (images, notebooks, and in the new view some data files such as
     // YAML and TOML, whose rich view could keep loading forever). Those keep
     // GitHub's normal diff.
     const PROSE_FILE =
       /\.(md|markdown|mdown|mkdn|mkd|mdx|rst|adoc|asciidoc|org|textile)$/i;
-
-    // The path of the file, or "" when it cannot be found. The classic view
-    // has it in data-tagsearch-path; the new view shows it as the text of the
-    // header link, with invisible text direction marks around it.
-    function filePath(file) {
-      const holder = file.closest("[data-tagsearch-path]") ??
-        file.querySelector("[data-tagsearch-path], [data-path], [data-file-path]");
-      const fromData =
-        holder?.dataset.tagsearchPath ??
-        holder?.dataset.path ??
-        holder?.dataset.filePath;
-      if (fromData) return fromData;
-      for (const link of file.querySelectorAll("a")) {
-        const text = (link.title || link.textContent)
-          .replace(/[‎‏‪-‮⁦-⁩]/g, "")
-          .trim();
-        if (/^[^\s]+\.[A-Za-z0-9]+$/.test(text)) return text;
-      }
-      return "";
-    }
 
     function isProseFile(btn) {
       const file = fileElement(btn);
@@ -182,6 +129,17 @@ Tweaks.register({
       },
       true
     );
+
+    // Another feature switches a file to source for you (the comment button
+    // of github-rich-diff-comment.js). It fires "tweaks-keep-source" on the
+    // file's source button first, so that choice counts as yours.
+    document.addEventListener("tweaks-keep-source", (event) => {
+      const btn = event.target;
+      const group = toggleGroup(btn);
+      if (group) touchedGroups.add(group);
+      const key = fileKey(btn);
+      if (key) sourceFiles.add(key);
+    });
 
     // Check again later in case a click did not take effect and nothing else
     // changes on the page to trigger a new check. At most one is waiting.
