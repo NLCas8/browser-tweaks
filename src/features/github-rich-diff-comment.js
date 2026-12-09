@@ -1,25 +1,24 @@
-// GitHub: comment on a line from the rich diff.
+// GitHub: comment on a block from the rich diff.
 //
-// GitHub only lets you comment on a line in the source diff, because a
-// comment belongs to a line number. The rich diff has no line numbers, so
-// there is no way to comment there. This feature bridges the two:
+// GitHub only lets you comment in the source diff, because a comment belongs
+// to lines. The rich diff has no line numbers, so there is no way to comment
+// there. This feature bridges the two:
 //
 // 1. Hover a changed block in a rich diff (or the context right next to a
 //    change): a blue "+" shows in the margin, in the style of GitHub's own.
-// 2. Click it: a small "source peek" opens under the block. It lists the
-//    Markdown source lines of that block, in GitHub's diff colors, each with
-//    its own "+".
-// 3. Click the "+" of a line: the file switches to the source view, the page
-//    scrolls to that line, and GitHub's own comment box opens there. A bar at
-//    the bottom of the window takes you back to the same block in the rich
-//    view.
+// 2. Click it: the file switches to the source view, the block's source lines
+//    are selected (first to last), and GitHub's own comment box opens for
+//    that range, as when you select lines and click GitHub's "+" yourself.
+// 3. A bar at the bottom of the window takes you back to the same block in
+//    the rich view.
 //
 // Where the source lines come from: GitHub always draws a file's source diff
 // first. In the classic view (/files) those rows stay on the page, hidden,
 // while the rich view shows. The new view (/changes, commits) removes them,
 // so they are read just before a rich toggle is clicked (by you or by
 // github-rich-diff.js) and kept per file. Only lines in the diff's hunks are
-// there, which are also the only lines GitHub lets you comment on.
+// there, which are also the only lines GitHub lets you comment on. A block
+// without known lines gets no "+".
 //
 // Which lines belong to a block: the text of each source line, without its
 // Markdown syntax, is looked up in the text of the rendered block. An added
@@ -29,36 +28,38 @@
 // with its new words. A line too short to be sure of only counts right next
 // to a line that matched.
 //
+// How the range is selected: a click on the line number of the first line,
+// then a Shift click on the line number of the last, the same as by hand.
+// GitHub's "Add comment" button then opens a comment on that whole range. In
+// the new view that button is drawn in the line you hover, so the last line
+// gets a hover first.
+//
 // If GitHub changes its HTML and this stops working, inspect a source diff
-// row and update newViewLine() or classicLine() below, and the comment
-// button lookup in openComment().
+// row and update newViewLine(), classicLine() or numberCell() below, and the
+// comment button lookup in openComment().
 
 Tweaks.register({
   id: "github-rich-diff-comment",
-  name: "Comment on a line from the rich diff",
+  name: "Comment on a block from the rich diff",
   section: "github-diffs",
   description:
-    "Adds a + to changed blocks in rich diffs. It shows the block's source lines, and clicking a line opens GitHub's comment box on that line.",
+    "Adds a + to changed blocks in rich diffs. It opens GitHub's comment box on the block's source lines.",
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
     const PLUS = "tweaks-comment-plus";
-    const PEEK = "tweaks-source-peek";
     const BACK = "tweaks-back-to-rich";
-    const FLASH = "tweaks-line-flash";
     // A source line this short only counts when it is the whole block, so
     // short words such as "the" do not tie a line to every block.
     const MIN_MATCH = 8;
     // How long to wait for the source view (or the rich view) to show.
     const WAIT_MS = 8000;
 
-    const PLUS_ICON =
-      '<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">' +
-      '<path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"></path></svg>';
-
     Tweaks.addStyle(`
       .prose-diff { position: relative; }
-      .${PLUS}, .${PEEK} .tweaks-peek-plus {
+      .${PLUS} {
+        position: absolute;
+        z-index: 5;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -72,82 +73,8 @@ Tweaks.register({
         cursor: pointer;
         transition: transform 0.1s ease-in-out;
       }
-      .${PLUS}:hover, .${PEEK} .tweaks-peek-plus:hover { transform: scale(1.2); }
-      .${PLUS} { position: absolute; z-index: 5; }
+      .${PLUS}:hover { transform: scale(1.2); }
       .${PLUS}[hidden] { display: none; }
-
-      .${PEEK} {
-        margin: 8px 0 16px;
-        border: 1px solid var(--borderColor-default, #d0d7de);
-        border-radius: 6px;
-        overflow: hidden;
-        background: var(--bgColor-default, #fff);
-        font-family: var(--fontStack-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
-        font-size: 12px;
-        line-height: 20px;
-      }
-      .${PEEK} .tweaks-peek-head {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 4px 8px;
-        border-bottom: 1px solid var(--borderColor-default, #d0d7de);
-        background: var(--bgColor-muted, #f6f8fa);
-        color: var(--fgColor-muted, #59636e);
-        font-family: var(--fontStack-sansSerif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
-      }
-      .${PEEK} .tweaks-peek-head span { flex: 1; }
-      .${PEEK} .tweaks-peek-head button {
-        padding: 0 6px;
-        border: 0;
-        background: none;
-        color: var(--fgColor-accent, #0969da);
-        font: inherit;
-        cursor: pointer;
-      }
-      .${PEEK} .tweaks-peek-line {
-        display: grid;
-        grid-template-columns: 44px 44px 1fr;
-        position: relative;
-      }
-      .${PEEK} .tweaks-peek-num {
-        padding: 0 8px;
-        text-align: right;
-        color: var(--fgColor-muted, #59636e);
-        user-select: none;
-      }
-      .${PEEK} .tweaks-peek-code {
-        position: relative;
-        padding: 0 8px 0 22px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        color: var(--fgColor-default, #1f2328);
-      }
-      .${PEEK} .tweaks-peek-code::before {
-        content: attr(data-marker);
-        position: absolute;
-        left: 8px;
-      }
-      .${PEEK} .tweaks-peek-plus {
-        position: absolute;
-        left: 78px;
-        top: 0;
-        opacity: 0;
-      }
-      .${PEEK} .tweaks-peek-line:hover .tweaks-peek-plus,
-      .${PEEK} .tweaks-peek-plus:focus-visible { opacity: 1; }
-      .${PEEK} .add .tweaks-peek-code {
-        background: var(--diffBlob-additionLine-bgColor, var(--diffBlob-addition-bgColor-line, #dafbe1));
-      }
-      .${PEEK} .add .tweaks-peek-num {
-        background: var(--diffBlob-additionNum-bgColor, var(--diffBlob-addition-bgColor-num, #aceebb));
-      }
-      .${PEEK} .del .tweaks-peek-code {
-        background: var(--diffBlob-deletionLine-bgColor, var(--diffBlob-deletion-bgColor-line, #ffebe9));
-      }
-      .${PEEK} .del .tweaks-peek-num {
-        background: var(--diffBlob-deletionNum-bgColor, var(--diffBlob-deletion-bgColor-num, #ffcecb));
-      }
 
       .${BACK} {
         position: fixed;
@@ -171,8 +98,6 @@ Tweaks.register({
       .${BACK} button:first-child { border-radius: 6px 0 0 6px; }
       .${BACK} button:last-child { border-left: 0; border-radius: 0 6px 6px 0; }
       .${BACK} button:hover { background: var(--bgColor-muted, #f6f8fa); }
-
-      .${FLASH} > td { box-shadow: inset 0 0 0 9999px var(--bgColor-attention-muted, rgba(212, 167, 44, 0.3)); }
     `);
 
     // ------------------------------------------------------ source lines
@@ -186,28 +111,38 @@ Tweaks.register({
     // anchor is GitHub's id for the line, such as "diff-<hash>R12": side L
     // is the old file, R the new one. type is "add", "del" or "ctx".
 
-    // A text cell of the new view, or null for any other cell.
+    // A text cell of the new view, or null for any other cell. Logged in,
+    // GitHub uses hashed class names, so this goes by data attributes and
+    // the "+" or "-" marker first.
     function newViewLine(cell) {
       const anchor = cell.dataset.lineAnchor;
       const m = anchor && /([LR])(\d+)$/.exec(anchor);
       if (!m) return null;
       const code = cell.querySelector("code");
-      const type = code?.classList.contains("addition")
-        ? "add"
-        : code?.classList.contains("deletion")
-          ? "del"
-          : "ctx";
-      const text = (cell.querySelector(".diff-text-inner") ?? code ?? cell).textContent;
-      // data-grid-cell-id ends with "-<old>-<new>-<column>".
-      const ids = /-(\d+)-(\d+)-\d+$/.exec(cell.dataset.gridCellId ?? "");
+      if (!code && cell.dataset.diffCell !== "text") return null;
+      const marker = cell.querySelector('[class*="marker" i]');
+      const sign = marker?.textContent.trim();
+      const type =
+        sign === "+" || code?.classList.contains("addition")
+          ? "add"
+          : sign === "-" || code?.classList.contains("deletion")
+            ? "del"
+            : "ctx";
+      const inner = cell.querySelector('[data-diff-text-inner], .diff-text-inner, [class*="diffTextInner"]');
+      let text = (inner ?? code ?? cell).textContent;
+      if (!inner && marker && text.startsWith(marker.textContent)) text = text.slice(marker.textContent.length);
+      // The old and new numbers: "b:24-l:24-r:23" logged in, or the end of
+      // data-grid-cell-id, "-<old>-<new>-<column>".
+      const key = /l:(\d+)-r:(\d+)/.exec(cell.dataset.diffLineKey ?? "") ??
+        /-(\d+)-(\d+)-\d+$/.exec(cell.dataset.gridCellId ?? "");
       const num = Number(m[2]);
       return {
         anchor,
         side: m[1],
         type,
         text,
-        oldNum: type === "add" ? null : m[1] === "L" ? num : ids ? Number(ids[1]) : null,
-        newNum: type === "del" ? null : m[1] === "R" ? num : ids ? Number(ids[2]) : null,
+        oldNum: type === "add" ? null : m[1] === "L" ? num : key ? Number(key[1]) : null,
+        newNum: type === "del" ? null : m[1] === "R" ? num : key ? Number(key[2]) : null,
       };
     }
 
@@ -245,16 +180,18 @@ Tweaks.register({
       };
     }
 
-    // The source lines of a file that are on the page now, in order.
+    // The source lines of a file that are on the page now, in order. The
+    // split view of the new view has a context line in both halves, with the
+    // same anchor: it is kept once.
     function readLines(file) {
       const lines = [];
+      const seen = new Set();
       for (const row of file.querySelectorAll("tr")) {
-        const found = [...row.cells].map((c) => newViewLine(c) ?? classicLine(c)).filter(Boolean);
-        // The split view has a context line in both halves: keep the new one.
-        const hasNewContext = found.some((l) => l.type === "ctx" && l.side === "R");
-        for (const l of found) {
-          if (l.type === "ctx" && l.side === "L" && hasNewContext) continue;
-          lines.push({ ...l, text: l.text.replace(/\n$/, "") });
+        for (const cell of row.cells) {
+          const line = newViewLine(cell) ?? classicLine(cell);
+          if (!line || seen.has(line.anchor)) continue;
+          seen.add(line.anchor);
+          lines.push({ ...line, text: line.text.replace(/\n$/, "") });
         }
       }
       return lines;
@@ -364,16 +301,20 @@ Tweaks.register({
       return [...picked].sort((a, b) => a - b).map((i) => lines[i]);
     }
 
+
     // ------------------------------------------------------ hover "+"
 
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = PLUS;
     plus.hidden = true;
-    plus.setAttribute("aria-label", "Comment on a source line of this block");
-    plus.title = "Comment on a source line of this block";
-    plus.innerHTML = PLUS_ICON;
+    plus.setAttribute("aria-label", "Comment on this block");
+    plus.title = "Comment on this block";
+    plus.innerHTML =
+      '<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">' +
+      '<path d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"></path></svg>';
     let hovered = null;
+    let hoveredLines = [];
 
     // The top level block of a rich diff an element is in, or null.
     function blockOf(el) {
@@ -381,20 +322,17 @@ Tweaks.register({
       if (!article || el === article) return null;
       let block = el;
       while (block && block.parentElement !== article) block = block.parentElement;
-      if (!block || block.classList.contains(PEEK) || block.matches(".expandable, .tweaks-unchanged-bar")) {
-        return null;
-      }
+      if (!block || block.matches(".expandable, .tweaks-unchanged-bar")) return null;
       return block;
     }
 
-    // Whether a block gets a "+": a changed block always (if its lines are
-    // not known, its peek offers the source view), context only with lines.
-    function wantsPlus(block) {
-      if (block.hidden || !block.getClientRects().length) return false;
-      if (isChanged(block)) return true;
-      if (!block.classList.contains("vicinity")) return false;
+    // The source lines of a block that can get a "+": a changed block, or
+    // context next to a change, that is visible and has known lines.
+    function plusLines(block) {
+      if (block.hidden || !block.getClientRects().length) return [];
+      if (!block.matches("ins, del, .changed, .vicinity")) return [];
       const file = GitHub.diffFile(block);
-      return Boolean(file) && blockLines(block, linesOf(file)).length > 0;
+      return file ? blockLines(block, linesOf(file)) : [];
     }
 
     function place(block) {
@@ -420,79 +358,16 @@ Tweaks.register({
       }
       if (block === hovered) return;
       hovered = block;
-      if (wantsPlus(block)) place(block);
+      hoveredLines = plusLines(block);
+      if (hoveredLines.length) place(block);
       else plus.hidden = true;
     });
 
     plus.addEventListener("click", () => {
-      if (hovered) togglePeek(hovered);
+      if (hovered && hoveredLines.length) commentOn(hovered, hoveredLines);
     });
 
-    // ------------------------------------------------------ source peek
-
-    function togglePeek(block) {
-      const next = block.nextElementSibling;
-      if (next?.classList.contains(PEEK)) {
-        next.remove();
-        return;
-      }
-      const file = GitHub.diffFile(block);
-      if (!file) return;
-      const lines = blockLines(block, linesOf(file));
-      const peek = document.createElement("div");
-      peek.className = PEEK;
-
-      const head = document.createElement("div");
-      head.className = "tweaks-peek-head";
-      const note = document.createElement("span");
-      head.append(note);
-      peek.append(head);
-
-      if (lines.length) {
-        note.textContent = "Source lines. Pick a line to comment on.";
-        for (const line of lines) peek.append(peekLine(file, block, line));
-      } else {
-        note.textContent = "The source lines of this block are not known.";
-        const show = document.createElement("button");
-        show.type = "button";
-        show.textContent = "Show the source diff";
-        show.addEventListener("click", () => goToLine(file, block, null));
-        head.append(show);
-      }
-      const close = document.createElement("button");
-      close.type = "button";
-      close.textContent = "Close";
-      close.addEventListener("click", () => peek.remove());
-      head.append(close);
-      block.after(peek);
-    }
-
-    function peekLine(file, block, line) {
-      const row = document.createElement("div");
-      row.className = `tweaks-peek-line ${line.type}`;
-      const oldNum = document.createElement("span");
-      oldNum.className = "tweaks-peek-num";
-      oldNum.textContent = line.oldNum ?? "";
-      const newNum = document.createElement("span");
-      newNum.className = "tweaks-peek-num";
-      newNum.textContent = line.newNum ?? "";
-      const code = document.createElement("span");
-      code.className = "tweaks-peek-code";
-      code.dataset.marker = { add: "+", del: "-", ctx: " " }[line.type];
-      code.textContent = line.text;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tweaks-peek-plus";
-      const num = line.side === "L" ? line.oldNum : line.newNum;
-      btn.setAttribute("aria-label", `Comment on line ${num}`);
-      btn.title = `Comment on line ${num}`;
-      btn.innerHTML = PLUS_ICON;
-      btn.addEventListener("click", () => goToLine(file, block, line));
-      row.append(oldNum, newNum, code, btn);
-      return row;
-    }
-
-    // ------------------------------------------- to the line and back
+    // ------------------------------------------ to the lines and back
 
     // Resolves with what find() returns once it is truthy, or null after
     // WAIT_MS.
@@ -511,13 +386,60 @@ Tweaks.register({
 
     const visible = (el) => Boolean(el?.isConnected && el.getClientRects().length);
 
-    // The visible source row of a line, or null.
-    function rowOf(anchor) {
-      const cell =
-        document.getElementById(anchor) ??
-        document.querySelector(`[data-line-anchor="${CSS.escape(anchor)}"]`);
-      const row = cell?.closest("tr");
-      return visible(row) ? row : null;
+    // The visible cell of a line that holds its text (or, in the classic
+    // view, its line number), or null. In the split view of the new view a
+    // context line is in both halves: the new (right) half is taken.
+    function lineCell(line) {
+      const byId = document.getElementById(line.anchor);
+      if (byId) return visible(byId) ? byId : null;
+      const cells = [...document.querySelectorAll(`[data-line-anchor="${CSS.escape(line.anchor)}"]`)].filter(visible);
+      const half = line.side === "L" ? "left" : "right";
+      return cells.find((c) => c.dataset.diffSide === half) ?? cells.at(-1) ?? null;
+    }
+
+    // The line number cell to click to select a line.
+    function numberCell(line, cell) {
+      // Classic view: the anchor is on the number cell itself.
+      if (cell.id === line.anchor) return cell;
+      const row = cell.closest("tr");
+      const half = line.side === "L" ? "left" : "right";
+      const numbers = [...row.querySelectorAll('[data-diff-cell="line-number"], .diff-line-number, td:not([data-line-anchor])')]
+        .filter((td) => td !== cell && !td.contains(cell) && /^\s*\d*\s*$/.test(td.textContent));
+      return (
+        numbers.find((td) => td.dataset.diffSide === half && td.textContent.trim()) ??
+        // The unified view has the old number first and the new one second.
+        (line.side === "L" ? numbers[0] : numbers.at(-1)) ??
+        null
+      );
+    }
+
+    // A click as a person makes it, with Shift held or not. GitHub's line
+    // selection listens to the mouse and pointer events, not only to click.
+    function press(el, shift) {
+      const box = el.getBoundingClientRect();
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 0,
+        shiftKey: shift,
+        clientX: box.left + 4,
+        clientY: box.top + 4,
+      };
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        const Event = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+        el.dispatchEvent(new Event(type, init));
+      }
+    }
+
+    // Moves a pretend mouse over an element, for buttons that show on hover.
+    function hoverOver(el) {
+      const box = el.getBoundingClientRect();
+      const init = { view: window, clientX: box.left + 40, clientY: box.top + 4 };
+      for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "pointermove", "mousemove"]) {
+        const Event = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+        el.dispatchEvent(new Event(type, { ...init, bubbles: !type.endsWith("enter") }));
+      }
     }
 
     // Clicks a toggle of a file the way github-rich-diff.js does, so the
@@ -528,8 +450,9 @@ Tweaks.register({
       btn.click();
     }
 
-    async function goToLine(file, block, line) {
-      const { source } = GitHub.diffToggles(file);
+    async function commentOn(block, lines) {
+      const file = GitHub.diffFile(block);
+      const { source } = file ? GitHub.diffToggles(file) : {};
       if (!source) return;
       const blockText = plain(block.textContent);
       // Tell github-rich-diff.js this file now stays in source.
@@ -538,37 +461,39 @@ Tweaks.register({
       plus.hidden = true;
       hovered = null;
       showBackBar(file, blockText);
-      if (!line) return;
 
-      const row = await waitFor(() => rowOf(line.anchor));
-      if (!row) return;
-      row.scrollIntoView({ block: "center" });
-      row.classList.add(FLASH);
-      setTimeout(() => row.classList.remove(FLASH), 1500);
-      openComment(row, line);
+      const first = lines[0];
+      const last = lines.at(-1);
+      const cells = await waitFor(() => {
+        const a = lineCell(first);
+        const b = lineCell(last);
+        return a && b ? [a, b] : null;
+      });
+      if (!cells) return;
+      const [firstCell, lastCell] = cells;
+      lastCell.closest("tr").scrollIntoView({ block: "center" });
+      const firstNumber = numberCell(first, firstCell);
+      const lastNumber = numberCell(last, lastCell);
+      if (firstNumber) press(firstNumber, false);
+      if (lastNumber && last !== first) press(lastNumber, true);
+      openComment(last, lastCell);
     }
 
-    // Opens GitHub's comment box on a source row.
-    function openComment(row, line) {
+    // Opens GitHub's comment box on the selected lines, from the last line.
+    function openComment(line, cell) {
       // Classic view: a button in the code cell of that side. The split view
       // has one per side, so take the one after the line's number cell.
-      const numCell = document.getElementById(line.anchor);
-      if (numCell) {
-        let cell = numCell.nextElementSibling;
-        while (cell && !cell.classList.contains("blob-code")) cell = cell.nextElementSibling;
-        const add = cell?.querySelector(".js-add-line-comment") ?? row.querySelector(".js-add-line-comment");
-        add?.click();
+      if (cell.id === line.anchor) {
+        let code = cell.nextElementSibling;
+        while (code && !code.classList.contains("blob-code")) code = code.nextElementSibling;
+        (code ?? cell.closest("tr")).querySelector(".js-add-line-comment")?.click();
         return;
       }
-      // New view: the button shows when you hover or focus the line.
-      const cell = row.querySelector(`[data-line-anchor="${CSS.escape(line.anchor)}"]`);
-      if (!cell) return;
-      for (const type of ["pointerover", "mouseover", "mouseenter", "mousemove"]) {
-        cell.dispatchEvent(new MouseEvent(type, { bubbles: type !== "mouseenter" }));
-      }
-      cell.focus({ preventScroll: true });
+      // New view: one "Add comment" button, drawn in the line you hover.
+      hoverOver(cell);
       const find = () =>
-        [...row.querySelectorAll("button")].find((b) => /comment/i.test(GitHub.labelOf(b)));
+        cell.querySelector("[data-add-comment-button]") ??
+        [...cell.closest("tr").querySelectorAll("button")].find((b) => /comment/i.test(GitHub.labelOf(b)));
       waitFor(find).then((add) => add?.click());
     }
 

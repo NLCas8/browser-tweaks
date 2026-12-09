@@ -474,69 +474,53 @@ function classicCommentFile() {
 const hover = (el) => el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 const plusButton = () => document.querySelector(".tweaks-comment-plus");
 const plusShown = () => Boolean(plusButton()) && !plusButton().hidden;
-const peekLines = (block) =>
-  [...block.nextElementSibling.querySelectorAll(".tweaks-peek-line")].map((row) =>
-    [row.className.split(" ")[1], ...[...row.querySelectorAll(".tweaks-peek-num")].map((n) => n.textContent)].join(" ")
-  );
 
-test("comment: a + on changed blocks and on context with source lines", async () => {
+// Records mousedown events (with Shift or not) on elements, as "name" or
+// "name+shift".
+function pressLog(named) {
+  const log = [];
+  for (const [name, el] of Object.entries(named)) {
+    el.addEventListener("mousedown", (e) => log.push(e.shiftKey ? `${name}+shift` : name));
+  }
+  return log;
+}
+
+test("comment: a + only on blocks whose source lines are known", async () => {
   feature("github-rich-diff-comment").run();
   const { file } = classicCommentFile();
   const [heading, changed, added, context] = file.querySelector(".markdown-body").children;
 
   hover(changed.querySelector("del"));
   assert(plusShown(), "+ on an edited block");
+  eq(plusButton().getAttribute("aria-label"), "Comment on this block", "named");
   hover(heading);
   assert(plusShown(), "+ on a context heading that is in the diff");
   hover(context);
   assert(!plusShown(), "no + on context outside the diff");
   hover(added);
-  assert(plusShown(), "+ on an added block, even without known lines");
+  assert(!plusShown(), "no + on a block without known lines");
   hover(document.body);
   assert(!plusShown(), "hidden once the mouse leaves the rich diff");
 });
 
-test("comment: the peek lists the block's source lines with their numbers", async () => {
-  const { file } = classicCommentFile();
-  const [heading, changed, added] = file.querySelector(".markdown-body").children;
-
-  hover(changed);
-  plusButton().click();
-  const peek = changed.nextElementSibling;
-  assert(peek.classList.contains("tweaks-source-peek"), "peek right under the block");
-  // The del line, the add line, and the wrapped line with a link.
-  eq(peekLines(changed), ["del 6 ", "add  6", "ctx 7 7"], "lines with old and new numbers");
-  eq(peek.querySelector(".tweaks-peek-code").textContent, "You need Chrome 110 or newer, or **another**", "source text");
-  eq(peek.querySelector(".tweaks-peek-plus").getAttribute("aria-label"), "Comment on line 6", "line + named");
-
-  hover(heading);
-  plusButton().click();
-  eq(peekLines(heading), ["ctx 5 5"], "a short heading matches its whole line");
-
-  hover(added);
-  plusButton().click();
-  eq(added.nextElementSibling.querySelector(".tweaks-peek-line"), null, "no lines");
-  assert(/not known/.test(added.nextElementSibling.textContent), "says the lines are not known");
-
-  hover(changed);
-  plusButton().click();
-  assert(!changed.nextElementSibling.classList.contains("tweaks-source-peek"), "the + closes an open peek");
-});
-
-test("comment: a line's + switches to source, keeps it there and opens the comment box", async () => {
+test("comment: the + selects the block's lines, opens the comment box and keeps source", async () => {
   const { file, source, rich, id } = classicCommentFile();
   const changed = file.querySelector(".markdown-body > .changed");
   const richClicks = countClicks(rich);
+  const log = pressLog({
+    L6: file.querySelector(`#${id}L6`),
+    R7: file.querySelector(`#${id}R7`),
+  });
   let opened = null;
-  file.querySelector(`#${id}R6`).parentElement.querySelector(".js-add-line-comment")
-    .addEventListener("click", () => (opened = "R6"));
+  file.querySelector(`#${id}R7`).parentElement.querySelector(".js-add-line-comment")
+    .addEventListener("click", () => (opened = "R7"));
 
   hover(changed);
   plusButton().click();
-  changed.nextElementSibling.querySelectorAll(".tweaks-peek-plus")[1].click();
   await settle(300);
   assert(source.classList.contains("selected"), "switched to source");
-  eq(opened, "R6", "GitHub's comment button of that line was clicked");
+  eq(log, ["L6", "R7+shift"], "first line clicked, last line Shift clicked");
+  eq(opened, "R7", "GitHub's comment button on the last line was clicked");
   assert(file.dataset.tweaksAutoClick, "file marked for the focus guard");
 
   await settle(2000);
@@ -550,14 +534,19 @@ test("comment: a line's + switches to source, keeps it there and opens the comme
   eq(document.querySelector(".tweaks-back-to-rich"), null, "bar gone");
 });
 
-test("comment: new view keeps the source lines from before the switch to rich", async () => {
+test("comment: new view, logged in markup, lines kept from before the switch to rich", async () => {
   const hash = crypto.randomUUID().replaceAll("-", "");
+  // The split view as GitHub draws it logged in: hashed class names, data
+  // attributes, a marker element, and a context line in both halves with
+  // the same anchor.
+  const text = (side, anchor, key, marker, words) => `
+    <td data-diff-cell="line-number" data-diff-side="${side}">${/\d+$/.exec(anchor)[0]}</td>
+    <td data-diff-cell="text" data-diff-side="${side}" data-line-anchor="diff-${hash}${anchor}" data-diff-line-key="${key}">
+      <code class="diffText__x">${marker ? `<span class="diffTextMarker__x">${marker}</span>` : ""}<div data-diff-text-inner="true">${words}</div></code></td>`;
   const rows = `<table><tbody>
-      <tr class="diff-line-row"><td class="diff-hunk-cell" colspan="4">@@</td></tr>
-      <tr class="diff-line-row"><td>3</td><td></td>
-        <td data-line-anchor="diff-${hash}L3" data-grid-cell-id="diff-${hash}-3-2-2"><code class="diff-text deletion"><span class="diff-text-marker">-</span><div class="diff-text-inner">Old intro sentence here.</div></code></td></tr>
-      <tr class="diff-line-row"><td></td><td>3</td>
-        <td data-line-anchor="diff-${hash}R3" data-grid-cell-id="diff-${hash}-3-3-2"><code class="diff-text addition"><span class="diff-text-marker">+</span><div class="diff-text-inner">New intro sentence here.</div></code></td></tr>
+      <tr>${text("left", "R2", "b:2-l:2-r:2", "", "# Guide")}${text("right", "R2", "b:2-l:2-r:2", "", "# Guide")}</tr>
+      <tr>${text("left", "L3", "b:3-l:3-r:2", "-", "Old intro sentence here.")}${text("right", "R3", "b:3-l:3-r:3", "+", "New intro sentence here.")}</tr>
+      <tr>${text("left", "R4", "b:4-l:4-r:4", "", "And it goes on.")}${text("right", "R4", "b:4-l:4-r:4", "", "And it goes on.")}</tr>
     </tbody></table>`;
   const box = fixture(`
     <div role="region">
@@ -572,36 +561,40 @@ test("comment: new view keeps the source lines from before the switch to rich", 
   const [source, rich] = box.querySelectorAll("button");
   const content = box.querySelector(".content");
   let opened = false;
+  let log = [];
   // Like GitHub's new view: the rows go when the rich view shows.
   rich.addEventListener("click", () => {
     rich.setAttribute("aria-pressed", "true");
     source.setAttribute("aria-pressed", "false");
-    content.innerHTML = richDiff("<del><p>Old intro sentence here.</p></del><ins><p>New intro sentence here.</p></ins>");
+    content.innerHTML = richDiff(
+      '<h1 class="vicinity">Guide</h1><div class="changed"><p><del>Old</del><ins>New</ins> intro sentence here. And it goes on.</p></div>'
+    );
   });
-  // The comment button only shows when the line is hovered.
+  // The comment button is drawn in the line you hover.
   source.addEventListener("click", () => {
     source.setAttribute("aria-pressed", "true");
     rich.setAttribute("aria-pressed", "false");
     content.innerHTML = rows;
-    const cell = content.querySelector('[data-line-anchor$="R3"]');
+    const numbers = content.querySelectorAll('[data-diff-cell="line-number"]');
+    log = pressLog({ L3: numbers[2], R4: numbers[5] });
+    const cell = content.querySelector('[data-diff-side="right"][data-line-anchor$="R4"]');
     cell.addEventListener("mouseover", () => {
       if (cell.querySelector("button")) return;
-      cell.insertAdjacentHTML("beforeend", '<button aria-label="Add a comment on this line"></button>');
+      cell.insertAdjacentHTML("beforeend", '<button data-add-comment-button="true" aria-label="Add comment"></button>');
       cell.querySelector("button").addEventListener("click", () => (opened = true));
     });
   });
 
   await settle(2000); // rich diff by default switches it
-  const ins = content.querySelector(".markdown-body > ins");
-  assert(ins, "rich view shows");
-  hover(ins.firstElementChild);
+  const changed = content.querySelector(".markdown-body > .changed");
+  assert(changed, "rich view shows");
+  hover(changed.firstElementChild);
+  assert(plusShown(), "+ from the lines kept before the switch");
   plusButton().click();
-  eq(peekLines(ins), ["add  3"], "the added line, kept from the source view");
-
-  ins.nextElementSibling.querySelector(".tweaks-peek-plus").click();
   await settle(500);
   eq(source.getAttribute("aria-pressed"), "true", "switched to source");
-  eq(opened, true, "GitHub's comment button of that line was clicked");
+  eq(log, ["L3", "R4+shift"], "removed line 3 to context line 4 selected, on the right half");
+  eq(opened, true, "GitHub's Add comment button was clicked");
   document.querySelector(".tweaks-back-to-rich button:last-child").click();
 });
 
