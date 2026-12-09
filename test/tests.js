@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-comment", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -420,6 +420,202 @@ test("tables: a del that is not a table is left alone", async () => {
   const box = fixture(richDiff("<del><p>old text</p></del><ins><p>new text</p></ins>"));
   await settle();
   eq(box.querySelector(".markdown-body > del").hidden, false, "paragraph untouched");
+});
+
+// ---------------------------------------------------------------- comment from the rich diff
+
+// A Markdown file in the classic view, showing its rich diff. The source rows
+// stay on the page, hidden, as GitHub does. Clicking "source" shows them and
+// removes the rich diff; clicking "rich" does the opposite.
+function classicCommentFile() {
+  const id = `diff-${crypto.randomUUID().replaceAll("-", "")}`;
+  const box = fixture(`
+    <div id="${id}" class="file" data-tagsearch-path="docs/install.md">
+      <div class="BtnGroup">
+        <button aria-label="Display the source diff">src</button>
+        <button aria-label="Display the rich diff" class="selected">rich</button>
+      </div>
+      <table hidden><tbody>
+        <tr><td class="blob-num blob-num-expandable" colspan="2"></td><td class="blob-code blob-code-hunk">@@ -5,2 +5,3 @@</td></tr>
+        <tr><td id="${id}L5" class="blob-num"></td><td id="${id}R5" class="blob-num"></td>
+          <td class="blob-code blob-code-context"><span class="blob-code-inner">## Install</span></td></tr>
+        <tr><td id="${id}L6" class="blob-num"></td><td class="blob-num empty-cell"></td>
+          <td class="blob-code blob-code-deletion"><span class="blob-code-inner">You need Chrome 110 or newer, or **another**</span><button class="js-add-line-comment"></button></td></tr>
+        <tr><td class="blob-num empty-cell"></td><td id="${id}R6" class="blob-num"></td>
+          <td class="blob-code blob-code-addition"><span class="blob-code-inner">You need Chrome 111 or newer, or **another**</span><button class="js-add-line-comment"></button></td></tr>
+        <tr><td id="${id}L7" class="blob-num"></td><td id="${id}R7" class="blob-num"></td>
+          <td class="blob-code blob-code-context"><span class="blob-code-inner">[browser](https://example.com).</span><button class="js-add-line-comment"></button></td></tr>
+      </tbody></table>
+    </div>`);
+  const file = box.firstElementChild;
+  const rich = `<div class="prose-diff"><article class="markdown-body">
+      <h2 class="vicinity">Install</h2>
+      <div class="changed"><p>You need Chrome <del>110</del><ins>111</ins> or newer, or <strong>another</strong> <a href="#">browser</a>.</p></div>
+      <ins><p>A whole new paragraph, not in the source rows.</p></ins>
+      <p class="vicinity">Context that is not in the diff.</p>
+    </article></div>`;
+  file.insertAdjacentHTML("beforeend", rich);
+  const [source, richBtn] = file.querySelectorAll("button");
+  source.addEventListener("click", () => {
+    source.classList.add("selected");
+    richBtn.classList.remove("selected");
+    file.querySelector("table").hidden = false;
+    file.querySelector(".prose-diff")?.remove();
+  });
+  richBtn.addEventListener("click", () => {
+    richBtn.classList.add("selected");
+    source.classList.remove("selected");
+    file.querySelector("table").hidden = true;
+    if (!file.querySelector(".prose-diff")) file.insertAdjacentHTML("beforeend", rich);
+  });
+  return { file, source, rich: richBtn, id };
+}
+
+const hover = (el) => el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+const plusButton = () => document.querySelector(".tweaks-comment-plus");
+const plusShown = () => Boolean(plusButton()) && !plusButton().hidden;
+
+// Records mousedown events (with Shift or not) on elements, as "name" or
+// "name+shift".
+function pressLog(named) {
+  const log = [];
+  for (const [name, el] of Object.entries(named)) {
+    el.addEventListener("mousedown", (e) => log.push(e.shiftKey ? `${name}+shift` : name));
+  }
+  return log;
+}
+
+test("comment: a + only on blocks whose source lines are known", async () => {
+  feature("github-rich-diff-comment").run();
+  const { file } = classicCommentFile();
+  const [heading, changed, added, context] = file.querySelector(".markdown-body").children;
+
+  hover(changed.querySelector("del"));
+  assert(plusShown(), "+ on an edited block");
+  eq(plusButton().getAttribute("aria-label"), "Comment on this block", "named");
+  hover(heading);
+  assert(plusShown(), "+ on a context heading that is in the diff");
+  hover(context);
+  assert(!plusShown(), "no + on context outside the diff");
+  hover(added);
+  assert(!plusShown(), "no + on a block without known lines");
+  hover(document.body);
+  assert(!plusShown(), "hidden once the mouse leaves the rich diff");
+});
+
+test("comment: the + selects the block's lines, opens the comment box and keeps source", async () => {
+  const { file, source, rich, id } = classicCommentFile();
+  const changed = file.querySelector(".markdown-body > .changed");
+  const richClicks = countClicks(rich);
+  const log = pressLog({
+    L6: file.querySelector(`#${id}L6`),
+    R7: file.querySelector(`#${id}R7`),
+  });
+  let opened = null;
+  file.querySelector(`#${id}R7`).parentElement.querySelector(".js-add-line-comment")
+    .addEventListener("click", () => (opened = "R7"));
+
+  hover(changed);
+  plusButton().click();
+  await settle(300);
+  assert(source.classList.contains("selected"), "switched to source");
+  eq(log, ["L6", "R7+shift"], "first line clicked, last line Shift clicked");
+  eq(opened, "R7", "GitHub's comment button on the last line was clicked");
+  assert(file.dataset.tweaksAutoClick, "file marked for the focus guard");
+
+  await settle(2000);
+  eq(richClicks.n, 0, "rich diff by default leaves the file in source");
+
+  const back = document.querySelector(".tweaks-back-to-rich button");
+  assert(back, "bar to go back");
+  back.click();
+  await settle(300);
+  assert(rich.classList.contains("selected"), "back in the rich view");
+  eq(document.querySelector(".tweaks-back-to-rich"), null, "bar gone");
+});
+
+test("comment: a repeated sentence further away does not stretch the range", async () => {
+  const { file, id } = classicCommentFile();
+  // Two more lines after the block: something else, then the same words again.
+  file.querySelector("tbody").insertAdjacentHTML("beforeend", `
+    <tr><td id="${id}L8" class="blob-num"></td><td id="${id}R8" class="blob-num"></td>
+      <td class="blob-code blob-code-context"><span class="blob-code-inner">Something else entirely.</span></td></tr>
+    <tr><td id="${id}L9" class="blob-num"></td><td id="${id}R9" class="blob-num"></td>
+      <td class="blob-code blob-code-context"><span class="blob-code-inner">You need Chrome 111 or newer, or **another**</span><button class="js-add-line-comment"></button></td></tr>`);
+  const log = pressLog({
+    L6: file.querySelector(`#${id}L6`),
+    R7: file.querySelector(`#${id}R7`),
+    R9: file.querySelector(`#${id}R9`),
+  });
+  hover(file.querySelector(".markdown-body > .changed"));
+  plusButton().click();
+  await settle(300);
+  eq(log, ["L6", "R7+shift"], "only the block's own lines");
+  document.querySelector(".tweaks-back-to-rich button:last-child").click();
+});
+
+test("comment: new view, logged in markup, lines kept from before the switch to rich", async () => {
+  const hash = crypto.randomUUID().replaceAll("-", "");
+  // The split view as GitHub draws it logged in: hashed class names, data
+  // attributes, a marker element, and a context line in both halves with
+  // the same anchor.
+  const text = (side, anchor, key, marker, words) => `
+    <td data-diff-cell="line-number" data-diff-side="${side}">${/\d+$/.exec(anchor)[0]}</td>
+    <td data-diff-cell="text" data-diff-side="${side}" data-line-anchor="diff-${hash}${anchor}" data-diff-line-key="${key}">
+      <code class="diffText__x">${marker ? `<span class="diffTextMarker__x">${marker}</span>` : ""}<div data-diff-text-inner="true">${words}</div></code></td>`;
+  const rows = `<table><tbody>
+      <tr>${text("left", "R2", "b:2-l:2-r:2", "", "# Guide")}${text("right", "R2", "b:2-l:2-r:2", "", "# Guide")}</tr>
+      <tr>${text("left", "L3", "b:3-l:3-r:2", "-", "Old intro sentence here.")}${text("right", "R3", "b:3-l:3-r:3", "+", "New intro sentence here.")}</tr>
+      <tr>${text("left", "R4", "b:4-l:4-r:4", "", "And it goes on.")}${text("right", "R4", "b:4-l:4-r:4", "", "And it goes on.")}</tr>
+    </tbody></table>`;
+  const box = fixture(`
+    <div role="region">
+      <a href="#">‎guide.md‎</a>
+      <ul>
+        <li><button aria-labelledby="c-src" aria-pressed="true">src</button></li>
+        <li><button aria-labelledby="c-rich" aria-pressed="false">rich</button></li>
+      </ul>
+      <span id="c-src">Display the source diff</span><span id="c-rich">Display the rich diff</span>
+      <div class="content">${rows}</div>
+    </div>`);
+  const [source, rich] = box.querySelectorAll("button");
+  const content = box.querySelector(".content");
+  let opened = false;
+  let log = [];
+  // Like GitHub's new view: the rows go when the rich view shows.
+  rich.addEventListener("click", () => {
+    rich.setAttribute("aria-pressed", "true");
+    source.setAttribute("aria-pressed", "false");
+    content.innerHTML = richDiff(
+      '<h1 class="vicinity">Guide</h1><div class="changed"><p><del>Old</del><ins>New</ins> intro sentence here. And it goes on.</p></div>'
+    );
+  });
+  // The comment button is drawn in the line you hover.
+  source.addEventListener("click", () => {
+    source.setAttribute("aria-pressed", "true");
+    rich.setAttribute("aria-pressed", "false");
+    content.innerHTML = rows;
+    const numbers = content.querySelectorAll('[data-diff-cell="line-number"]');
+    log = pressLog({ L3: numbers[2], R4: numbers[5] });
+    const cell = content.querySelector('[data-diff-side="right"][data-line-anchor$="R4"]');
+    cell.addEventListener("mouseover", () => {
+      if (cell.querySelector("button")) return;
+      cell.insertAdjacentHTML("beforeend", '<button data-add-comment-button="true" aria-label="Add comment"></button>');
+      cell.querySelector("button").addEventListener("click", () => (opened = true));
+    });
+  });
+
+  await settle(2000); // rich diff by default switches it
+  const changed = content.querySelector(".markdown-body > .changed");
+  assert(changed, "rich view shows");
+  hover(changed.firstElementChild);
+  assert(plusShown(), "+ from the lines kept before the switch");
+  plusButton().click();
+  await settle(500);
+  eq(source.getAttribute("aria-pressed"), "true", "switched to source");
+  eq(log, ["L3", "R4+shift"], "removed line 3 to context line 4 selected, on the right half");
+  eq(opened, true, "GitHub's Add comment button was clicked");
+  document.querySelector(".tweaks-back-to-rich button:last-child").click();
 });
 
 // ---------------------------------------------------------------- notifications
