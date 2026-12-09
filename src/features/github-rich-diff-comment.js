@@ -263,6 +263,11 @@ Tweaks.register({
     // The source lines of a file: from the page when they are there, else
     // the ones kept from before.
     function linesOf(file) {
+      // Only keep the lines of the page you are on, so the cache does not
+      // grow while you move from pull request to pull request.
+      for (const key of sourceCache.keys()) {
+        if (!key.startsWith(`${location.pathname}|`)) sourceCache.delete(key);
+      }
       const fresh = readLines(file);
       if (fresh.length) {
         sourceCache.set(cacheKey(file), fresh);
@@ -373,7 +378,7 @@ Tweaks.register({
     // The top level block of a rich diff an element is in, or null.
     function blockOf(el) {
       const article = el.closest?.(".prose-diff .markdown-body");
-      if (!article) return null;
+      if (!article || el === article) return null;
       let block = el;
       while (block && block.parentElement !== article) block = block.parentElement;
       if (!block || block.classList.contains(PEEK) || block.matches(".expandable, .tweaks-unchanged-bar")) {
