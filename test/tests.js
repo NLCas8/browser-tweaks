@@ -534,6 +534,26 @@ test("comment: the + selects the block's lines, opens the comment box and keeps 
   eq(document.querySelector(".tweaks-back-to-rich"), null, "bar gone");
 });
 
+test("comment: a repeated sentence further away does not stretch the range", async () => {
+  const { file, id } = classicCommentFile();
+  // Two more lines after the block: something else, then the same words again.
+  file.querySelector("tbody").insertAdjacentHTML("beforeend", `
+    <tr><td id="${id}L8" class="blob-num"></td><td id="${id}R8" class="blob-num"></td>
+      <td class="blob-code blob-code-context"><span class="blob-code-inner">Something else entirely.</span></td></tr>
+    <tr><td id="${id}L9" class="blob-num"></td><td id="${id}R9" class="blob-num"></td>
+      <td class="blob-code blob-code-context"><span class="blob-code-inner">You need Chrome 111 or newer, or **another**</span><button class="js-add-line-comment"></button></td></tr>`);
+  const log = pressLog({
+    L6: file.querySelector(`#${id}L6`),
+    R7: file.querySelector(`#${id}R7`),
+    R9: file.querySelector(`#${id}R9`),
+  });
+  hover(file.querySelector(".markdown-body > .changed"));
+  plusButton().click();
+  await settle(300);
+  eq(log, ["L6", "R7+shift"], "only the block's own lines");
+  document.querySelector(".tweaks-back-to-rich button:last-child").click();
+});
+
 test("comment: new view, logged in markup, lines kept from before the switch to rich", async () => {
   const hash = crypto.randomUUID().replaceAll("-", "");
   // The split view as GitHub draws it logged in: hashed class names, data

@@ -298,9 +298,19 @@ Tweaks.register({
           }
         }
       }
-      return [...picked].sort((a, b) => a - b).map((i) => lines[i]);
+      // A selection covers every line from first to last, so only one run
+      // of lines next to each other is kept: the longest. Another match
+      // further away (such as a repeated sentence) would otherwise pull in
+      // all the lines between.
+      const sorted = [...picked].sort((a, b) => a - b);
+      let best = [];
+      let run = [];
+      for (const i of sorted) {
+        run = run.length && i === run.at(-1) + 1 ? [...run, i] : [i];
+        if (run.length > best.length) best = run;
+      }
+      return best.map((i) => lines[i]);
     }
-
 
     // ------------------------------------------------------ hover "+"
 
@@ -403,8 +413,7 @@ Tweaks.register({
       if (cell.id === line.anchor) return cell;
       const row = cell.closest("tr");
       const half = line.side === "L" ? "left" : "right";
-      const numbers = [...row.querySelectorAll('[data-diff-cell="line-number"], .diff-line-number, td:not([data-line-anchor])')]
-        .filter((td) => td !== cell && !td.contains(cell) && /^\s*\d*\s*$/.test(td.textContent));
+      const numbers = [...row.querySelectorAll('[data-diff-cell="line-number"], .diff-line-number')];
       return (
         numbers.find((td) => td.dataset.diffSide === half && td.textContent.trim()) ??
         // The unified view has the old number first and the new one second.
