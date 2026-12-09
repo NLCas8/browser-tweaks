@@ -30,7 +30,8 @@ node docs/images/rich-diff.mjs
 
 It opens a public pull request of this repository in headless Chrome
 (logged out), loads the diff tweaks into the page, and writes
-`rich-diff-before.png` and `rich-diff-after.png`. Only the changed file is
+`rich-diff-before.png` and `rich-diff-after.png`. In the after picture the
+first changed block is hovered, so its comment **+** shows. Only the changed file is
 in the picture, so no names or avatars. It needs Node 22 or newer and
 Chrome. Set `PAGE` and `FILE` to use another pull request and file.
 
