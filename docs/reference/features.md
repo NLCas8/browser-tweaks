@@ -78,7 +78,7 @@ by line) or as the rich diff (rendered, as it looks on the page).
 
 | Before | After |
 |---|---|
-| ![A changed README as GitHub shows it: the source diff, with one long table row changed](../images/rich-diff-before.png) | ![The same change with Browser Tweaks: the rich diff, unchanged parts folded away, and only the changed words in the table row marked](../images/rich-diff-after.png) |
+| ![A changed README as GitHub shows it: the source diff, with one long table row changed](../images/rich-diff-before.png) | ![The same change with Browser Tweaks: the rich diff, unchanged parts folded away, only the changed words in the table row marked, and the blue + to comment on the table](../images/rich-diff-after.png) |
 
 | Tweak | What it does |
 |---|---|

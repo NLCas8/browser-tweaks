@@ -59,8 +59,17 @@ async function open() {
   await sleep(6000);
 }
 
-// The changed file's box, as a clip for the screenshot.
-async function shoot(name) {
+// Hovers the first changed block of the rich diff, so the comment "+" shows
+// in the picture.
+const hoverChangedBlock = `(() => {
+  const block = [...document.querySelectorAll(".prose-diff .markdown-body > :is(ins, del, .changed)")]
+    .find((b) => b.getClientRects().length);
+  block?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+})()`;
+
+// The changed file's box, as a clip for the screenshot. before runs in the
+// page after scrolling and just before the picture is taken.
+async function shoot(name, before = "") {
   const rect = await evaluate(`(() => {
     const file = [...document.querySelectorAll(".file, [data-file-path], copilot-diff-entry")]
       .find((f) => (f.getAttribute("data-tagsearch-path") ?? f.getAttribute("data-file-path") ?? f.textContent).includes(${JSON.stringify(FILE)}));
@@ -74,6 +83,7 @@ async function shoot(name) {
     return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: Math.min(r.height, 1000) };
   })()`);
   if (!rect) throw new Error(`no file ${FILE} on the page`);
+  if (before) await evaluate(before);
   const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { ...rect, scale: 1 } });
   writeFileSync(join(HERE, `${name}.png`), Buffer.from(data, "base64"));
   console.log(`wrote docs/images/${name}.png`);
@@ -87,10 +97,11 @@ try {
   await open();
   const files = ["test/chrome-stub.js", "src/core.js", "src/github.js", "src/page/github-focus-guard.js",
     "src/features/github-rich-diff.js", "src/features/github-collapse-unchanged.js",
-    "src/features/github-rich-diff-contrast.js", "src/features/github-rich-diff-tables.js", "src/main.js"];
+    "src/features/github-rich-diff-contrast.js", "src/features/github-rich-diff-tables.js",
+    "src/features/github-rich-diff-comment.js", "src/main.js"];
   await evaluate(files.map((f) => readFileSync(join(ROOT, f), "utf8")).join("\n;\n"));
   await sleep(8000);
-  await shoot("rich-diff-after");
+  await shoot("rich-diff-after", hoverChangedBlock);
 } finally {
   ws.close();
 }
