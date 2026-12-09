@@ -33,6 +33,8 @@ notifications inbox into a list you can work through quickly.
   away, stronger colors and table changes shown cell by cell.
 - Comment on a block from the rich diff: a **+** on each changed block
   opens GitHub's comment box on that block's source lines.
+- Review comments show in the rich diff too, under the block they belong
+  to (needs the token).
 
 Every tweak can be turned on or off. See the [full list](docs/reference/features.md).
 
@@ -48,9 +50,9 @@ Brave. The extension is not in the Chrome Web Store.
 To update, replace the files, click the reload icon on the extension card,
 and reload GitHub.
 
-## Turn on What's new, Status and Author
+## Turn on What's new, Status, Author and review comments
 
-These three need a read-only GitHub token:
+These need a read-only GitHub token:
 
 1. Click the extension's toolbar icon to open its options.
 2. Follow the link to create a token, and save it there.

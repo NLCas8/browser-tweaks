@@ -26,22 +26,45 @@ var GitHub = (() => {
   const MAX_REQUESTS = 8;
   let running = 0;
   const waiting = [];
+  async function limited(fn) {
+    if (running >= MAX_REQUESTS) await new Promise((resolve) => waiting.push(resolve));
+    running++;
+    try {
+      return await fn();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  }
+
   async function api(path, auth) {
     const url = path.startsWith("http") ? path : API + path;
     // The token goes to GitHub's API only, also when a next page link says otherwise.
     if (!url.startsWith(`${API}/`)) throw new Error("a link outside GitHub's API");
-    if (running >= MAX_REQUESTS) await new Promise((resolve) => waiting.push(resolve));
-    running++;
-    try {
+    return limited(async () => {
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${auth}`, Accept: "application/vnd.github+json" },
       });
       if (!res.ok) throw new Error(`GitHub said ${res.status}`);
       return { data: await res.json(), link: res.headers.get("link") ?? "" };
-    } finally {
-      running--;
-      waiting.shift()?.();
-    }
+    });
+  }
+
+  // Runs a GraphQL query (a read: GitHub's GraphQL API answers POST
+  // requests for reads too) and returns its data. Used where the REST API
+  // lacks a field, such as whether a review thread is resolved.
+  async function graphql(query, variables, auth) {
+    return limited(async () => {
+      const res = await fetch(`${API}/graphql`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query, variables }),
+      });
+      if (!res.ok) throw new Error(`GitHub said ${res.status}`);
+      const body = await res.json();
+      if (body.errors?.length) throw new Error(`GitHub said ${body.errors[0].message}`);
+      return body.data;
+    });
   }
 
   // ------------------------------------------------------------ cached data
@@ -309,6 +332,8 @@ var GitHub = (() => {
     API,
     token,
     api,
+    graphql,
+    cached,
     clearCache,
     login,
     timeline,

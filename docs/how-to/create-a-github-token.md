@@ -1,8 +1,9 @@
 # Create a GitHub token
 
-"What's new", "Status instead of reason", "Author column" and "Mark
-Dependabot pull requests as done" read pull requests and issues from
-GitHub's API. They need a token that can only read.
+"What's new", "Status instead of reason", "Author column", "Mark
+Dependabot pull requests as done" and "Show review comments in the rich
+diff" read pull requests and issues from GitHub's API. They need a token
+that can only read.
 
 1. Open [new fine-grained token](https://github.com/settings/personal-access-tokens/new)
    on GitHub.
@@ -16,7 +17,8 @@ GitHub's API. They need a token that can only read.
 6. Click **Generate token** and copy it.
 7. Click the extension's toolbar icon, paste the token under "GitHub
    token", and click **Save token**.
-8. Reload [github.com/notifications](https://github.com/notifications).
+8. Reload [github.com/notifications](https://github.com/notifications), or
+   the pull request you are looking at.
 
 For repositories of more than one organization, the token must cover each
 of them. When a token expires, create a new one and save it the same way.
