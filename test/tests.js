@@ -258,6 +258,41 @@ test("rich diff: works in the new view (tooltip names, path in a link)", async (
   eq(clicks.n, 1, "clicked once");
 });
 
+test("rich diff: a link to lines keeps that file in source", async () => {
+  const hex = async (text) =>
+    [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+      .map((b) => b.toString(16).padStart(2, "0")).join("");
+  const linked = await hex("docs/linked.md");
+  const newViewFile = (path) => `
+    <div role="region">
+      <a href="#">${path}</a>
+      <ul>
+        <li><button aria-labelledby="tip-src">src</button></li>
+        <li><button aria-label="Display the rich diff" aria-pressed="false">rich</button></li>
+      </ul>
+      <span id="tip-src">Display the source diff</span>
+    </div>`;
+  location.hash = `diff-${linked}R3-R5`;
+  try {
+    const box = fixture(
+      `<div id="diff-${linked}" data-tagsearch-path="docs/linked.md">
+        <div class="BtnGroup">
+          <button aria-label="Display the source diff" class="selected">src</button>
+          <button aria-label="Display the rich diff">rich</button>
+        </div>
+      </div>` + newViewFile("docs/linked.md") + newViewFile("docs/other.md")
+    );
+    const counters = [...box.querySelectorAll('[aria-label="Display the rich diff"]')].map(countClicks);
+    await settle(500);
+    eq(counters.map((c) => c.n), [0, 0, 1], "only the file the link does not point at is switched");
+    location.hash = "";
+    await settle(2000);
+    eq(counters.map((c) => c.n), [0, 0, 2], "the linked files stay in source when the URL changes");
+  } finally {
+    location.hash = "";
+  }
+});
+
 // ---------------------------------------------------------------- collapse unchanged
 
 function richDiff(inner) {
