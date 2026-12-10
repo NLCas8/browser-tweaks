@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-comment", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-comment", "github-rich-diff-threads", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -651,6 +651,124 @@ test("comment: new view, logged in markup, lines kept from before the switch to 
   eq(log, ["L3", "R4+shift"], "removed line 3 to context line 4 selected, on the right half");
   eq(opened, true, "GitHub's Add comment button was clicked");
   document.querySelector(".tweaks-back-to-rich button:last-child").click();
+});
+
+// ---------------------------------------------------------------- review threads in the rich diff
+
+function reviewThread(path, line, comments, more = {}) {
+  return {
+    isResolved: false,
+    isOutdated: false,
+    path,
+    line,
+    startLine: null,
+    diffSide: "RIGHT",
+    startDiffSide: null,
+    comments: {
+      nodes: comments.map(([login, html]) => ({
+        author: { login, avatarUrl: "", url: `https://github.com/${login}` },
+        bodyHTML: html,
+        createdAt: "2026-12-01T10:00:00Z",
+        url: "https://github.com/a/b/pull/7#discussion_r1",
+      })),
+    },
+    ...more,
+  };
+}
+
+test("threads: review comments show under their block, resolved ones folded", async () => {
+  const nodes = [
+    reviewThread("docs/install.md", 6, [["ann", "<p>Why <strong>111</strong>?</p>"], ["bob", "<p>Because.</p>"]]),
+    reviewThread("docs/install.md", 5, [["carl", "<p>Typo in the heading</p>"]], { isResolved: true }),
+    reviewThread("docs/install.md", 6, [["dan", "<p>old</p>"]], { isOutdated: true, line: null }),
+    reviewThread("docs/install.md", 40, [["eve", "<p>Far away</p>"]]),
+    reviewThread("other.md", 6, [["fay", "<p>Other file</p>"]]),
+  ];
+  const calls = fakeGitHub({
+    "/graphql": { body: { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes } } } } } },
+  });
+  stub.local = { githubToken: "tok" };
+  const threads = feature("github-rich-diff-threads");
+  threads.pagePath = () => "/a/b/pull/7/files";
+  try {
+    const { file, source } = classicCommentFile();
+    threads.run();
+    await settle(300);
+    const [heading, , changed] = file.querySelectorAll(".markdown-body > *");
+
+    eq(calls.map((c) => [c.path, c.auth]), [["/graphql", "Bearer tok"]], "one GraphQL call with the token");
+    const box = changed.nextElementSibling;
+    assert(box.classList.contains("tweaks-threads"), "threads right under the edited block");
+    eq(box.querySelector(".tweaks-threads-toggle").textContent.trim(), "2 comments", "count");
+    eq(
+      [...box.querySelectorAll(".tweaks-thread-comment")].map((c) => [c.querySelector(".tweaks-thread-meta a").textContent, c.querySelector(".tweaks-thread-body").innerHTML]),
+      [["ann", "<p>Why <strong>111</strong>?</p>"], ["bob", "<p>Because.</p>"]],
+      "both comments, as GitHub renders them"
+    );
+
+    const resolved = heading.nextElementSibling;
+    eq(resolved.querySelector(".tweaks-thread-folded span").textContent, "Resolved: carl: Typo in the heading", "resolved thread folded");
+    const full = resolved.querySelector(".tweaks-thread > div:last-child");
+    eq(full.hidden, true, "its comments hidden");
+    resolved.querySelector(".tweaks-thread-folded button").click();
+    eq(full.hidden, false, "Show opens it");
+
+    const note = file.querySelector(".tweaks-threads-note");
+    assert(/^1 comment thread is on lines that are not shown here/.test(note.textContent), "note for the thread outside the blocks");
+    const logins = [...file.querySelectorAll(".tweaks-thread-meta a:first-of-type")].map((a) => a.textContent);
+    eq(logins.sort(), ["ann", "bob", "carl"], "outdated threads, other files and lines outside the blocks left out");
+
+    const toggle = box.querySelector(".tweaks-threads-toggle");
+    toggle.click();
+    eq(box.querySelector(".tweaks-threads-toggle + div").hidden, true, "the count hides the threads");
+    eq(toggle.getAttribute("aria-expanded"), "false", "and says so");
+
+    box.querySelector(".tweaks-thread-foot button").click();
+    await settle(300);
+    assert(source.classList.contains("selected"), "Reply switches to the source view");
+    document.querySelector(".tweaks-back-to-rich button:last-child").click();
+  } finally {
+    threads.pagePath = () => "/";
+  }
+});
+
+test("threads: anything in a comment that could run code is removed", async () => {
+  const nodes = [
+    reviewThread("docs/install.md", 6, [
+      ["gus", '<p>hi <img src="x.png" onerror="window.tweaksRan=1"><a href="javascript:window.tweaksRan=2">x</a></p><script>window.tweaksRan=3</script>'],
+    ]),
+  ];
+  fakeGitHub({
+    "/graphql": { body: { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes } } } } } },
+  });
+  stub.local = { githubToken: "tok" };
+  const threads = feature("github-rich-diff-threads");
+  threads.pagePath = () => "/a/b/pull/9/files";
+  try {
+    const { file } = classicCommentFile();
+    await settle(300);
+    const body = file.querySelector(".tweaks-thread-body");
+    eq(body.innerHTML, '<p>hi <img src="x.png"><a>x</a></p>', "handlers, javascript: links and scripts gone");
+    eq(window.tweaksRan, undefined, "nothing ran");
+  } finally {
+    threads.pagePath = () => "/";
+    stub.local = {};
+  }
+});
+
+test("threads: nothing without a token", async () => {
+  const calls = fakeGitHub({});
+  stub.local = {};
+  const threads = feature("github-rich-diff-threads");
+  threads.pagePath = () => "/a/b/pull/8/files";
+  try {
+    const { file } = classicCommentFile();
+    await settle(300);
+    eq(calls.length, 0, "no API call");
+    eq(file.querySelector(".tweaks-threads, .tweaks-threads-note"), null, "nothing added");
+  } finally {
+    threads.pagePath = () => "/";
+  }
 });
 
 // ---------------------------------------------------------------- notifications

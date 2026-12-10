@@ -95,7 +95,7 @@ try {
 
   // The extension's diff tweaks, loaded into the page as Chrome would.
   await open();
-  const files = ["test/chrome-stub.js", "src/core.js", "src/github.js", "src/page/github-focus-guard.js",
+  const files = ["test/chrome-stub.js", "src/core.js", "src/github.js", "src/rich-diff.js", "src/page/github-focus-guard.js",
     "src/features/github-rich-diff.js", "src/features/github-collapse-unchanged.js",
     "src/features/github-rich-diff-contrast.js", "src/features/github-rich-diff-tables.js",
     "src/features/github-rich-diff-comment.js", "src/main.js"];

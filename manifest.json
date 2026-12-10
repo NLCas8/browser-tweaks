@@ -28,11 +28,13 @@
       "js": [
         "src/core.js",
         "src/github.js",
+        "src/rich-diff.js",
         "src/features/github-rich-diff.js",
         "src/features/github-collapse-unchanged.js",
         "src/features/github-rich-diff-contrast.js",
         "src/features/github-rich-diff-tables.js",
         "src/features/github-rich-diff-comment.js",
+        "src/features/github-rich-diff-threads.js",
         "src/features/github-notifications-search.js",
         "src/features/github-notifications-activity.js",
         "src/features/github-notifications-status.js",
