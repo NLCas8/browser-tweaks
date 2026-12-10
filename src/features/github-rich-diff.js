@@ -20,6 +20,11 @@
 // instead of clicking once, every check clicks any rich toggle that is still
 // off, with a limit per button and a pause between tries.
 //
+// A link to lines of a file (#diff-<hash>R30-R33) points into the source
+// diff. That file is left in the source view, so the page lands on those
+// lines and stays there: switching it would remove them, and the page would
+// jump somewhere else.
+//
 // If GitHub changes its HTML and this stops working, inspect the toggle button
 // and update RICH_LABEL, SOURCE_LABEL or diffFile() in src/github.js, or
 // fileKey() below.
@@ -151,6 +156,40 @@ Tweaks.register({
       }, RETRY_MS + 50);
     }
 
+    // The file a link to lines points at: its hash, which is the SHA-256 of
+    // the file's path. Null when the URL points at no lines.
+    function linkedHash() {
+      return /^#diff-([0-9a-f]{64})[LR]\d+/i.exec(location.hash)?.[1].toLowerCase() ?? null;
+    }
+
+    // SHA-256 of each file path, for files without an id (commit pages in
+    // the new view). Computing it takes a moment, so it is null until ready.
+    const pathHashes = new Map();
+
+    // Whether a link to lines points at this button's file. While the hash
+    // of its path is not known yet, the answer is yes, so the file is not
+    // switched too early.
+    function isLinked(btn) {
+      const target = linkedHash();
+      const file = fileElement(btn);
+      if (!target || !file) return false;
+      if (/^diff-[0-9a-f]{64}$/i.test(file.id)) return file.id.toLowerCase() === `diff-${target}`;
+      const path = filePath(file);
+      if (!path) return false;
+      if (!pathHashes.has(path)) {
+        pathHashes.set(path, null);
+        crypto.subtle
+          .digest("SHA-256", new TextEncoder().encode(path))
+          .then((buf) => {
+            pathHashes.set(path, [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join(""));
+            check();
+          })
+          .catch(() => pathHashes.set(path, ""));
+      }
+      const hash = pathHashes.get(path);
+      return hash === null || hash === target;
+    }
+
     function check() {
       const now = Date.now();
       for (const btn of document.querySelectorAll(
@@ -160,6 +199,15 @@ Tweaks.register({
         if (touchedGroups.has(toggleGroup(btn))) continue;
         const key = fileKey(btn);
         if (key && sourceFiles.has(key)) continue;
+        if (isLinked(btn)) {
+          // Only once the file is known for sure: from then on it counts as
+          // your choice, so it stays in source when the URL changes later.
+          if (pathHashes.get(filePath(fileElement(btn))) !== null) {
+            touchedGroups.add(toggleGroup(btn));
+            if (key) sourceFiles.add(key);
+          }
+          continue;
+        }
         const t = tries.get(btn) ?? { count: 0, last: 0 };
         if (t.count >= MAX_TRIES || now - t.last < RETRY_MS) continue;
         tries.set(btn, { count: t.count + 1, last: now });
