@@ -81,7 +81,7 @@ Tweaks.register({
       const types = new Set(diagramLines(source, lines).map((l) => l.type));
       if (!types.has("add") && !types.has("del")) return;
       const kind = types.has("ctx") || types.has("del") ? "changed" : "added";
-      section.classList.remove("vicinity", "unchanged");
+      section.classList.remove("vicinity");
       section.classList.add(kind);
       section.dataset[DONE] = kind;
     }
