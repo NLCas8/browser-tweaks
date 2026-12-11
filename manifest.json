@@ -33,6 +33,7 @@
         "src/features/github-collapse-unchanged.js",
         "src/features/github-rich-diff-contrast.js",
         "src/features/github-rich-diff-tables.js",
+        "src/features/github-rich-diff-diagrams.js",
         "src/features/github-rich-diff-comment.js",
         "src/features/github-rich-diff-threads.js",
         "src/features/github-notifications-search.js",

@@ -10,7 +10,16 @@
 //       <div class="changed">...</div>                              <- the change
 //
 // Blocks right next to a change are marked "vicinity" and stay outside the
-// wrappers, so they act as context. This feature hides each wrapper and puts
+// wrappers, so they act as context.
+//
+// GitHub also puts such a wrapper inside every rendered diagram (mermaid,
+// GeoJSON, TopoJSON, STL), around the diagram's source, even when the
+// diagram is new:
+//
+//   <section class="js-render-needs-enrichment ... vicinity" data-type="mermaid">
+//     <div class="expandable unchanged js-expandable">...</div>
+//
+// That wrapper is not a run of unchanged blocks, so it is left alone. This feature hides each wrapper and puts
 // a "Show N unchanged blocks" bar in its place. Clicking the bar expands it.
 //
 // Wrappers are hidden with hidden="until-found", so find in page (Cmd+F) and
@@ -29,7 +38,7 @@ Tweaks.register({
   matches: (url) => url.hostname === "github.com",
   defaultOn: true,
   run() {
-    const WRAPPER = ".prose-diff .expandable.unchanged";
+    const WRAPPER = ".prose-diff .expandable.unchanged:not(.render-needs-enrichment *)";
     const BAR = "tweaks-unchanged-bar";
 
     Tweaks.addStyle(`

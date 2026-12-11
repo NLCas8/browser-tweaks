@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-comment", "github-rich-diff-threads", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -307,14 +307,18 @@ test("collapse: hides unchanged runs behind a bar that opens them", async () => 
       <p class="vicinity">context</p>
       <div class="changed"><p>edit</p></div>
       <div class="expandable unchanged"><p>only one</p></div>
-      <div class="expandable unchanged"><a style="display:none"></a></div>`)
+      <div class="expandable unchanged"><a style="display:none"></a></div>
+      <section class="js-render-needs-enrichment render-needs-enrichment vicinity" data-type="mermaid">
+        <div class="expandable unchanged js-expandable"><div class="js-render-enrichment-target" data-plain="graph LR"></div></div>
+      </section>`)
   );
   await settle();
-  const [run, single, empty] = box.querySelectorAll(".expandable");
+  const [run, single, empty, diagram] = box.querySelectorAll(".expandable");
   const bars = [...box.querySelectorAll(".tweaks-unchanged-bar")];
   eq(bars.map((b) => b.textContent), ["Show 3 unchanged blocks", "Show 1 unchanged block"], "bar texts");
   eq(run.getAttribute("hidden"), "until-found", "hidden but searchable");
   eq(empty.hasAttribute("hidden"), false, "nothing visible to hide: left alone");
+  eq(diagram.hasAttribute("hidden"), false, "the wrapper GitHub puts inside a diagram is left alone");
 
   bars[0].click();
   eq(run.hidden, false, "click opens it");
@@ -340,6 +344,95 @@ test("contrast: solid bars and stronger colors in rich diffs", async () => {
   assert(getComputedStyle(edited).boxShadow.includes("inset"), "edited block gets a bar");
   assert(getComputedStyle(word).backgroundColor !== "rgba(0, 0, 0, 0)", "changed word is tinted");
   eq(getComputedStyle(word).textDecorationLine, "none", "no underline");
+});
+
+// ---------------------------------------------------------------- diagrams
+
+// A classic file whose hidden source rows are the given [type, text]
+// lines, with a rich diff that has one mermaid section per source.
+function diagramFile(rows, sources) {
+  const id = `diff-${crypto.randomUUID().replaceAll("-", "")}`;
+  let oldNum = 1;
+  let newNum = 1;
+  const cls = { add: "blob-code-addition", del: "blob-code-deletion", ctx: "blob-code-context" };
+  const html = rows
+    .map(([type, text]) => {
+      const left = type === "add" ? '<td class="blob-num empty-cell"></td>' : `<td id="${id}L${oldNum++}" class="blob-num"></td>`;
+      const right = type === "del" ? '<td class="blob-num empty-cell"></td>' : `<td id="${id}R${newNum++}" class="blob-num"></td>`;
+      return `<tr>${left}${right}<td class="blob-code ${cls[type]}"><span class="blob-code-inner"></span></td></tr>`;
+    })
+    .join("");
+  const box = fixture(`
+    <div id="${id}" class="file" data-tagsearch-path="docs/flow.md">
+      <table hidden><tbody>${html}</tbody></table>
+      ${richDiff(
+        sources
+          .map(
+            () => `<section class="js-render-needs-enrichment render-needs-enrichment vicinity" data-type="mermaid">
+              <div class="expandable unchanged js-expandable"><div class="js-render-enrichment-target"></div></div>
+            </section>`
+          )
+          .join("")
+      )}
+    </div>`);
+  // Set as text, so the source needs no escaping.
+  rows.forEach(([, text], i) => (box.querySelectorAll(".blob-code-inner")[i].textContent = text));
+  box.querySelectorAll("[data-type]").forEach((s, i) => {
+    s.querySelector(".js-render-enrichment-target").dataset.plain = sources[i];
+  });
+  return [...box.querySelectorAll("[data-type]")];
+}
+
+test("diagrams: a new diagram is marked added, an edited one changed, an unchanged one stays", async () => {
+  feature("github-rich-diff-diagrams").run();
+  const [added, edited, same] = diagramFile(
+    [
+      ["add", "## Flow"],
+      ["add", ""],
+      ["add", "```mermaid"],
+      ["add", "sequenceDiagram"],
+      ["add", "    participant C as Client"],
+      ["add", "    S-->>C: replace_text"],
+      ["add", "```"],
+      ["ctx", "```mermaid"],
+      ["ctx", "graph LR"],
+      ["del", "    A --> B"],
+      ["add", "    A --> C"],
+      ["ctx", "    C --> D"],
+      ["ctx", "```"],
+      ["ctx", "```mermaid"],
+      ["ctx", "graph TD"],
+      ["ctx", "    X --> Y"],
+      ["ctx", "```"],
+    ],
+    [
+      "sequenceDiagram\n    participant C as Client\n    S-->>C: replace_text",
+      "graph LR\n    A --> C\n    C --> D",
+      "graph TD\n    X --> Y",
+    ]
+  );
+  await settle();
+  assert(added.classList.contains("added") && !added.classList.contains("vicinity"), "new diagram is added");
+  assert(edited.classList.contains("changed") && !edited.classList.contains("vicinity"), "edited diagram is changed");
+  assert(same.classList.contains("vicinity"), "unchanged diagram stays context");
+  assert(!same.classList.contains("added") && !same.classList.contains("changed"), "and gets no mark");
+});
+
+test("diagrams: a line removed at the end makes it edited; one outside the diff stays", async () => {
+  feature("github-rich-diff-diagrams").run();
+  const [trimmed, far] = diagramFile(
+    [
+      ["ctx", "```mermaid"],
+      ["ctx", "graph LR"],
+      ["ctx", "    A --> B"],
+      ["del", "    B --> C"],
+      ["ctx", "```"],
+    ],
+    ["graph LR\n    A --> B", "pie\n    \"a\" : 1"]
+  );
+  await settle();
+  assert(trimmed.classList.contains("changed"), "removed last line: edited");
+  assert(far.classList.contains("vicinity") && !far.classList.contains("changed"), "not in the diff: left alone");
 });
 
 // ---------------------------------------------------------------- table diffs
