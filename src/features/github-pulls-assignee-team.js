@@ -70,7 +70,7 @@ Tweaks.register({
       }
       .tweaks-team-pick:hover, .tweaks-team-pick:focus-visible { border-color: var(--borderColor-accent-emphasis, #0969da); }
       .tweaks-team-pick img { width: 16px; height: 16px; border-radius: 50%; }
-      .tweaks-team-pick[aria-busy="true"] { opacity: 0.6; }
+      .tweaks-team-picks[aria-busy="true"] .tweaks-team-pick { opacity: 0.6; cursor: progress; }
     `);
 
     // The members of the repository's team, as [{ login, avatar }] sorted by
@@ -84,8 +84,9 @@ Tweaks.register({
         await Promise.all(
           teams.map(async (team) => {
             if (typeof team?.slug !== "string" || team.permission === "pull") return;
-            const res = await GitHub.api(`/orgs/${org}/teams/${encodeURIComponent(team.slug)}/members?per_page=100`, token);
-            if (/rel="next"/.test(res.link)) return; // too big to say anything
+            // One team that cannot be read does not take the others down.
+            const res = await GitHub.api(`/orgs/${org}/teams/${encodeURIComponent(team.slug)}/members?per_page=100`, token).catch(() => null);
+            if (!res || /rel="next"/.test(res.link)) return; // unreadable, or too big to say anything
             for (const m of res.data) {
               if (typeof m?.login !== "string") continue;
               const avatar = typeof m.avatar_url === "string" && m.avatar_url.startsWith("https://") ? m.avatar_url : "";
@@ -137,9 +138,15 @@ Tweaks.register({
     }
 
     // Puts the login in the search box, waits for GitHub's result for it,
-    // and clicks it, unless that person is already assigned.
-    async function pick(picker, input, login, button) {
-      button.setAttribute("aria-busy", "true");
+    // and clicks it, unless that person is already assigned. One at a time:
+    // a second pick would change the search the first one waits for. The
+    // row is marked busy, not the button, as the row's buttons are made
+    // again when the search box changes.
+    let picking = false;
+    async function pick(picker, input, login, row) {
+      if (picking) return;
+      picking = true;
+      row.setAttribute("aria-busy", "true");
       typeIn(input, login);
       const until = Date.now() + self.waitMs;
       while (Date.now() < until) {
@@ -151,7 +158,8 @@ Tweaks.register({
         if (option.getAttribute("aria-selected") !== "true" && option.getAttribute("aria-checked") !== "true") option.click();
         break;
       }
-      button.removeAttribute("aria-busy");
+      row.removeAttribute("aria-busy");
+      picking = false;
     }
 
     // The row of team members under the search box, for what is typed.
@@ -188,7 +196,7 @@ Tweaks.register({
         button.append(p.login);
         // Keeps the focus in the search box, so the panel stays open.
         button.addEventListener("mousedown", (e) => e.preventDefault());
-        button.addEventListener("click", () => pick(picker, input, p.login, button));
+        button.addEventListener("click", () => pick(picker, input, p.login, row));
         return button;
       });
       row.replaceChildren(label, ...buttons);

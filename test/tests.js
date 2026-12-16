@@ -2009,12 +2009,14 @@ const TEAM_ROUTES = {
       { slug: "devs", permission: "push" },
       { slug: "security", permission: "pull" },
       { slug: "everyone", permission: "push" },
+      { slug: "gone", permission: "push" },
     ],
   },
   "/orgs/at/teams/devs/members?per_page=100": {
     body: [{ login: "Carol", avatar_url: "https://avatars.githubusercontent.com/u/3?v=4" }, { login: "erin-jansen" }],
   },
   "/orgs/at/teams/security/members?per_page=100": { body: [{ login: "sam" }] },
+  "/orgs/at/teams/gone/members?per_page=100": { status: 404 },
   "/orgs/at/teams/everyone/members?per_page=100": {
     body: [{ login: "bob" }],
     link: '<https://api.github.com/orgs/at/teams/everyone/members?page=2>; rel="next"',
@@ -2034,7 +2036,7 @@ test("assignee team: a Team row under the search box, filtered as you type", asy
   const { box, input, list } = assigneePicker("Assign up to 10 people to this pull request", ["alice", "bob", "Carol", "dave", "erin-jansen"]);
   const reviewers = assigneePicker("Request up to 15 reviewers", ["alice", "Carol"]);
   await settle(300);
-  eq(picks(box), ["Carol", "erin-jansen"], "the team, without read-only and very big teams");
+  eq(picks(box), ["Carol", "erin-jansen"], "the team, without read-only, very big and unreadable teams");
   assert(box.querySelector(".tweaks-team-picks").previousElementSibling.matches('[data-component="FilteredActionList.Header"]'), "right under the search box");
   eq(box.querySelector(".tweaks-team-pick img")?.getAttribute("src"), "https://avatars.githubusercontent.com/u/3?v=4&s=32", "with the avatar");
   eq(shownOrder(list), ["Carol", "alice", "bob"], "team members first in GitHub's list too");
@@ -2074,6 +2076,19 @@ test("assignee team: a click on a name searches for that login and clicks GitHub
   erin.click();
   await settle(400);
   eq(clicked, ["Carol"], "someone already assigned is not clicked, so not unassigned");
+
+  // Two quick clicks: the second waits its turn instead of changing the
+  // search the first one waits for.
+  clicked.length = 0;
+  typeInto(input, "");
+  await settle(300);
+  const [carol2, erin2] = box.querySelectorAll(".tweaks-team-pick");
+  carol2.click();
+  erin2.click();
+  eq(box.querySelector(".tweaks-team-picks").getAttribute("aria-busy"), "true", "the row is busy");
+  await settle(400);
+  eq([input.value, clicked], ["Carol", ["Carol"]], "only the first pick ran");
+  assert(!box.querySelector(".tweaks-team-picks").hasAttribute("aria-busy"), "and the row is free again");
   stub.local = {};
   assignees.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";
