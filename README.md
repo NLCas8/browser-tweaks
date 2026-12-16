@@ -31,8 +31,9 @@ notifications inbox into a list you can work through quickly.
 
 - **Line count** after each title in pull request lists, such as
   **+120 −30**, so small changes stand out (needs the token).
-- **Team first** in the assignee picker: the repository's team at the
-  top, instead of everyone in the organization (needs the token).
+- **Your team** in the assignee picker: the repository's team under the
+  search box, one click to assign, instead of searching everyone in the
+  organization (needs the token).
 
 **Markdown in pull requests**
 
@@ -57,7 +58,7 @@ Brave. The extension is not in the Chrome Web Store.
 To update, replace the files, click the reload icon on the extension card,
 and reload GitHub.
 
-## Turn on What's new, Status, Author, review comments, line counts and team first
+## Turn on What's new, Status, Author, review comments, line counts and your team
 
 These need a read-only GitHub token:
 

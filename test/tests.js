@@ -1910,22 +1910,24 @@ test("pull size: without a token nothing is fetched", async () => {
   document.getElementById("fixtures").innerHTML = "";
 });
 
-test("pull size: added and removed lines after each title, in both kinds of list", async () => {
+test("pull size: added and removed lines after each title, in every kind of list", async () => {
   document.getElementById("fixtures").innerHTML = "";
   const calls = fakeGitHub({
     "/repos/ps/r/pulls/1": { body: { additions: 1200, deletions: 30, changed_files: 4 } },
     "/repos/ps/r/pulls/2": { body: { additions: 5, deletions: 0, changed_files: 1 } },
+    "/repos/ps/r/pulls/4": { body: { additions: 7, deletions: 2, changed_files: 2 } },
   });
   stub.local = { githubToken: "tok" };
   const box = fixture(`<ul>
     <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/1">One</a></h3></li>
     <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/issues/3">An issue</a></h3></li>
   </ul>
-  <div class="js-issue-row"><a id="issue_2_link" class="Link--primary js-navigation-open" href="/ps/r/pull/2">Two</a></div>`);
+  <div class="js-issue-row"><a id="issue_2_link" class="Link--primary js-navigation-open" href="/ps/r/pull/2">Two</a></div>
+  <ul><li><h3><a class="mr-2" href="https://github.com/ps/r/pull/4">Four, in the inbox</a></h3></li></ul>`);
   await feature("github-pulls-size").run();
   await settle(300);
   const badges = [...box.querySelectorAll(".tweaks-pr-size")];
-  eq(badges.map((b) => b.textContent), ["+1,200−30", "+5−0"], "a count for each pull request, none for the issue");
+  eq(badges.map((b) => b.textContent), ["+1,200−30", "+5−0", "+7−2"], "a count for each pull request, none for the issue");
   eq(badges[0].title, "1200 lines added and 30 removed in 4 files", "tooltip");
   eq(badges[1].title, "5 lines added and 0 removed in 1 file", "one file");
   assert(badges[0].previousElementSibling.textContent === "One", "right after the title");
@@ -1933,7 +1935,7 @@ test("pull size: added and removed lines after each title, in both kinds of list
   // A change of the page does not add a second badge or ask again.
   box.append(document.createElement("p"));
   await settle(300);
-  eq(box.querySelectorAll(".tweaks-pr-size").length, 2, "still one badge per pull request");
+  eq(box.querySelectorAll(".tweaks-pr-size").length, 3, "still one badge per pull request");
   eq(calls.filter((c) => c.path === "/repos/ps/r/pulls/1").length, 1, "fetched once");
   stub.local = {};
   document.getElementById("fixtures").innerHTML = "";
@@ -1958,34 +1960,70 @@ test("pull size: a failed request leaves an empty badge, and is not asked again 
   document.getElementById("fixtures").innerHTML = "";
 });
 
-// ---------------------------------------------------------------- team first in the assignee picker
+// ---------------------------------------------------------------- your team in the assignee picker
 
-function assigneePicker(title, people) {
-  const items = people
-    .map(
-      ([login, checked]) => `<li role="option" aria-selected="${checked ? "true" : "false"}">
-        <img alt="@${login}" src="data:,"><span><span>${login}</span><span>Full Name</span></span></li>`
-    )
-    .join("");
-  return `<div role="dialog" aria-labelledby="picker-title-${title.length}">
-    <h2 id="picker-title-${title.length}">${title}</h2><ul role="listbox">${items}</ul></div>`;
+// A picker like GitHub's: a dialog with a search box that shows at most
+// `limit` of `everyone` matching what is typed. Clicking a person toggles
+// them; `clicked` lists who was clicked.
+function assigneePicker(title, everyone, { assigned = [], limit = 3 } = {}) {
+  const box = fixture(`<div role="dialog" aria-labelledby="pick-title-${title.length}">
+    <h2 id="pick-title-${title.length}">${title}</h2>
+    <div data-component="FilteredActionList.Header"><input type="text" aria-label="Filter"></div>
+    <ul role="listbox"></ul></div>`);
+  const input = box.querySelector("input");
+  const list = box.querySelector('[role="listbox"]');
+  const clicked = [];
+  const render = () => {
+    const shown = everyone.filter((login) => login.toLowerCase().includes(input.value.toLowerCase())).slice(0, limit);
+    list.replaceChildren(
+      ...shown.map((login) => {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(assigned.includes(login)));
+        li.innerHTML = `<span><img src="data:," alt=""></span><span><span class="label">${login}</span></span>`;
+        li.addEventListener("click", () => clicked.push(login));
+        return li;
+      })
+    );
+  };
+  // GitHub searches a little later, as its answer comes from the server.
+  input.addEventListener("input", () => setTimeout(render, 50));
+  render();
+  return { box, input, list, clicked };
 }
 
-const teamOrder = (box) =>
-  [...box.querySelectorAll('[role="listbox"] [role="option"]')]
+const picks = (box) => [...box.querySelectorAll(".tweaks-team-pick")].map((b) => b.textContent);
+const shownOrder = (list) =>
+  [...list.querySelectorAll('[role="option"]')]
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    .map((o) => o.querySelector("span span").textContent);
+    .map((o) => o.querySelector(".label").textContent);
 
-test("assignee team: the repository's team first, above a line, nobody hidden", async () => {
+function typeInto(input, value) {
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const TEAM_ROUTES = {
+  "/repos/at/one/teams?per_page=100": {
+    body: [
+      { slug: "devs", permission: "push" },
+      { slug: "security", permission: "pull" },
+      { slug: "everyone", permission: "push" },
+    ],
+  },
+  "/orgs/at/teams/devs/members?per_page=100": {
+    body: [{ login: "Carol", avatar_url: "https://avatars.githubusercontent.com/u/3?v=4" }, { login: "erin-jansen" }],
+  },
+  "/orgs/at/teams/security/members?per_page=100": { body: [{ login: "sam" }] },
+  "/orgs/at/teams/everyone/members?per_page=100": {
+    body: [{ login: "bob" }],
+    link: '<https://api.github.com/orgs/at/teams/everyone/members?page=2>; rel="next"',
+  },
+};
+
+test("assignee team: a Team row under the search box, filtered as you type", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  const calls = fakeGitHub({
-    "/repos/at/one/teams?per_page=100": { body: [{ slug: "devs" }, { slug: "everyone" }] },
-    "/orgs/at/teams/devs/members?per_page=100": { body: [{ login: "Carol" }, { login: "erin" }] },
-    "/orgs/at/teams/everyone/members?per_page=100": {
-      body: [{ login: "bob" }],
-      link: '<https://api.github.com/orgs/at/teams/everyone/members?page=2>; rel="next"',
-    },
-  });
+  const calls = fakeGitHub(TEAM_ROUTES);
   stub.local = { githubToken: "tok" };
   const assignees = feature("github-pulls-assignee-team");
   assignees.pagePath = () => "/at/one/pull/4";
@@ -1993,21 +2031,49 @@ test("assignee team: the repository's team first, above a line, nobody hidden", 
   await settle();
   eq(calls.filter((c) => c.path.startsWith("/repos/at/")).length, 0, "nothing loaded before a picker opens");
 
-  const box = fixture(
-    assigneePicker("Assign up to 10 people to this pull request", [["dave", true], ["alice"], ["bob"], ["carol"], ["erin"]]) +
-      assigneePicker("Request up to 15 reviewers", [["alice"], ["carol"]])
+  const { box, input, list } = assigneePicker("Assign up to 10 people to this pull request", ["alice", "bob", "Carol", "dave", "erin-jansen"]);
+  const reviewers = assigneePicker("Request up to 15 reviewers", ["alice", "Carol"]);
+  await settle(300);
+  eq(picks(box), ["Carol", "erin-jansen"], "the team, without read-only and very big teams");
+  assert(box.querySelector(".tweaks-team-picks").previousElementSibling.matches('[data-component="FilteredActionList.Header"]'), "right under the search box");
+  eq(box.querySelector(".tweaks-team-pick img")?.getAttribute("src"), "https://avatars.githubusercontent.com/u/3?v=4&s=32", "with the avatar");
+  eq(shownOrder(list), ["Carol", "alice", "bob"], "team members first in GitHub's list too");
+  eq(reviewers.box.querySelector(".tweaks-team-picks"), null, "other pickers are left alone");
+
+  typeInto(input, "Jan sen");
+  await settle(300);
+  eq(picks(box), ["erin-jansen"], "every typed word is in the login");
+  typeInto(input, "zed");
+  await settle(300);
+  eq(box.querySelector(".tweaks-team-picks").textContent, "Team: nobody matches", "says when nobody matches");
+  eq(calls.filter((c) => c.path === "/repos/at/one/teams?per_page=100").length, 1, "teams loaded once");
+  stub.local = {};
+  assignees.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("assignee team: a click on a name searches for that login and clicks GitHub's result", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  fakeGitHub(TEAM_ROUTES);
+  stub.local = { githubToken: "tok" };
+  const assignees = feature("github-pulls-assignee-team");
+  assignees.pagePath = () => "/at/one/pull/5";
+  await assignees.run();
+  // Carol is not among the first results, as at a big organization.
+  const { box, input, clicked } = assigneePicker(
+    "Assign up to 10 people to this pull request",
+    ["alice", "bob", "dave", "Carol", "erin-jansen"],
+    { assigned: ["erin-jansen"] }
   );
   await settle(300);
-  const [picker, reviewers] = box.querySelectorAll('[role="dialog"]');
-  eq(teamOrder(picker), ["dave", "carol", "erin", "alice", "bob"], "assigned first, then the team, then the rest");
-  eq(
-    [...picker.querySelectorAll("[data-tweaks-team-first-other]")].map((o) => o.querySelector("span span").textContent),
-    ["alice"],
-    "a line above the first other person"
-  );
-  eq(picker.querySelectorAll('[role="option"]').length, 5, "nobody hidden");
-  eq(reviewers.querySelectorAll("[data-tweaks-team]").length, 0, "other pickers are left alone");
-  eq(calls.filter((c) => c.path === "/repos/at/one/teams?per_page=100").length, 1, "teams loaded once");
+  const [carol, erin] = box.querySelectorAll(".tweaks-team-pick");
+  carol.click();
+  await settle(400);
+  eq(input.value, "Carol", "the login is in the search box");
+  eq(clicked, ["Carol"], "GitHub's result is clicked");
+  erin.click();
+  await settle(400);
+  eq(clicked, ["Carol"], "someone already assigned is not clicked, so not unassigned");
   stub.local = {};
   assignees.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";
@@ -2020,10 +2086,11 @@ test("assignee team: without access to the teams the picker stays as it is", asy
   const assignees = feature("github-pulls-assignee-team");
   assignees.pagePath = () => "/at/two/issues/1";
   await assignees.run();
-  const box = fixture(assigneePicker("Assign up to 10 people to this issue", [["bob"], ["alice"]]));
+  const { box, list } = assigneePicker("Assign up to 10 people to this issue", ["bob", "alice"]);
   await settle(300);
+  eq(box.querySelector(".tweaks-team-picks"), null, "no Team row");
   eq(box.querySelectorAll("[data-tweaks-team]").length, 0, "nothing marked");
-  eq(teamOrder(box), ["bob", "alice"], "GitHub's order");
+  eq(shownOrder(list), ["bob", "alice"], "GitHub's order");
   stub.local = {};
   assignees.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";

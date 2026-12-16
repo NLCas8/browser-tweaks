@@ -9,10 +9,12 @@
 // call per pull request, shared with the other tweaks and kept for as long
 // as the page is open. Needs the GitHub token.
 //
-// Markup: there are two kinds of list.
+// Markup: there are three kinds of list.
 // - A repository's Pull requests tab (React): each title is an
 //   a[data-testid="listitem-title-link"].
-// - Your own list at github.com/pulls (classic): each title is an
+// - Your own list at github.com/pulls, which goes to /pulls/inbox (React):
+//   each title is a link in the h3 of a list item.
+// - The older github.com/pulls (classic): each title is an
 //   a.js-navigation-open with id "issue_<number>_link".
 // In both, the link goes to /<owner>/<repo>/pull/<number>. Lists that mix
 // issues and pull requests get counts for the pull requests only.
@@ -71,7 +73,9 @@ Tweaks.register({
     }
 
     Tweaks.onDomChange(() => {
-      const links = document.querySelectorAll('a[data-testid="listitem-title-link"], a.js-navigation-open[id^="issue_"]');
+      const links = document.querySelectorAll(
+        'a[data-testid="listitem-title-link"], li h3 a[href*="/pull/"], a.js-navigation-open[id^="issue_"]'
+      );
       for (const link of links) {
         if (link.nextElementSibling?.classList.contains("tweaks-pr-size")) continue;
         const pull = pullOf(link);

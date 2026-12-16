@@ -79,7 +79,7 @@ the Pull requests tab of a repository) and pull request pages.
 | Tweak | What it does |
 |---|---|
 | Line count in pull request lists (*token*) | Shows the added and removed lines after each title, such as **+120 −30**, so small changes stand out. The tooltip has the number of files. In lists that mix issues and pull requests, only the pull requests get a count. |
-| Team first in the assignee picker (*token*) | When you open the assignee picker on a pull request or issue, the members of the teams with access to the repository move to the top, above a line. Everyone else stays below it, so you can still assign anyone. Teams of more than 100 members are skipped, since they say little about who works on the repository. The token also needs read access to Administration and Members, see [create a GitHub token](../how-to/create-a-github-token.md). The arrow keys still move in GitHub's own order. |
+| Your team in the assignee picker (*token*) | GitHub's assignee picker searches everyone in the organization and shows only the first 10 matches, so your colleagues are often not in it. This adds a **Team** row under the search box with the members of the repository's team, filtered by what you type. Click a name to assign that person: it is put in GitHub's search and GitHub's own result is clicked. Someone already assigned is left as is. In GitHub's own list, team members also move to the top. The team is everyone in the teams with access to the repository, leaving out teams that can only read (such as a security team) and teams of more than 100 members (such as "everyone"). The token also needs read access to Administration and Members, see [create a GitHub token](../how-to/create-a-github-token.md). |
 
 ## Markdown diffs in pull requests and commits
 

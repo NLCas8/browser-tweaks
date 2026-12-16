@@ -12,11 +12,11 @@ There is no tracking and no server of our own.
 Most tweaks work with the page alone. Seven read more from GitHub's API:
 "What's new", "Status instead of reason", "Author column", "Mark
 Dependabot pull requests as done", "Show review comments in the rich
-diff", "Line count in pull request lists" and "Team first in the assignee
+diff", "Line count in pull request lists" and "Your team in the assignee
 picker". They need a token, and only work when you save one.
 
 - **What kind:** a fine-grained token that can only read issues and pull
-  requests (and, for "Team first in the assignee picker", a repository's
+  requests (and, for "Your team in the assignee picker", a repository's
   teams and who is in them) ([how to create one](../how-to/create-a-github-token.md)). It
   cannot change anything, so neither can the extension through the API.
 - **Where it is kept:** in `chrome.storage.local`, in this browser only. It
