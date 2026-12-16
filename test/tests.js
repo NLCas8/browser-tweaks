@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-pulls-size", "github-pulls-assignee-team", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1894,6 +1894,139 @@ test("auto refresh: loads new notifications into the list without a reload", asy
     document.title = realTitle;
     document.getElementById("fixtures").innerHTML = "";
   }
+});
+
+// ---------------------------------------------------------------- line count in pull request lists
+
+test("pull size: without a token nothing is fetched", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({});
+  stub.local = {};
+  await feature("github-pulls-size").run();
+  const box = fixture(`<ul><li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/1">One</a></h3></li></ul>`);
+  await settle();
+  eq(box.querySelector(".tweaks-pr-size"), null, "no badge");
+  eq(calls.filter((c) => c.path.startsWith("/repos/ps/")).length, 0, "nothing fetched");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("pull size: added and removed lines after each title, in both kinds of list", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({
+    "/repos/ps/r/pulls/1": { body: { additions: 1200, deletions: 30, changed_files: 4 } },
+    "/repos/ps/r/pulls/2": { body: { additions: 5, deletions: 0, changed_files: 1 } },
+  });
+  stub.local = { githubToken: "tok" };
+  const box = fixture(`<ul>
+    <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/1">One</a></h3></li>
+    <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/issues/3">An issue</a></h3></li>
+  </ul>
+  <div class="js-issue-row"><a id="issue_2_link" class="Link--primary js-navigation-open" href="/ps/r/pull/2">Two</a></div>`);
+  await feature("github-pulls-size").run();
+  await settle(300);
+  const badges = [...box.querySelectorAll(".tweaks-pr-size")];
+  eq(badges.map((b) => b.textContent), ["+1,200−30", "+5−0"], "a count for each pull request, none for the issue");
+  eq(badges[0].title, "1200 lines added and 30 removed in 4 files", "tooltip");
+  eq(badges[1].title, "5 lines added and 0 removed in 1 file", "one file");
+  assert(badges[0].previousElementSibling.textContent === "One", "right after the title");
+
+  // A change of the page does not add a second badge or ask again.
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq(box.querySelectorAll(".tweaks-pr-size").length, 2, "still one badge per pull request");
+  eq(calls.filter((c) => c.path === "/repos/ps/r/pulls/1").length, 1, "fetched once");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("pull size: a failed request leaves an empty badge, and is not asked again and again", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({ "/repos/ps/r/pulls/9": { status: 403 } });
+  stub.local = { githubToken: "tok" };
+  const box = fixture(`<h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/9">Nine</a></h3>`);
+  await feature("github-pulls-size").run();
+  await settle(300);
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq([...box.querySelectorAll(".tweaks-pr-size")].map((b) => b.textContent), [""], "one empty badge");
+  // Every running copy of the tweak (one per test) asks once.
+  const asked = calls.filter((c) => c.path === "/repos/ps/r/pulls/9").length;
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq(calls.filter((c) => c.path === "/repos/ps/r/pulls/9").length, asked, "not asked again");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- team first in the assignee picker
+
+function assigneePicker(title, people) {
+  const items = people
+    .map(
+      ([login, checked]) => `<li role="option" aria-selected="${checked ? "true" : "false"}">
+        <img alt="@${login}" src="data:,"><span><span>${login}</span><span>Full Name</span></span></li>`
+    )
+    .join("");
+  return `<div role="dialog" aria-labelledby="picker-title-${title.length}">
+    <h2 id="picker-title-${title.length}">${title}</h2><ul role="listbox">${items}</ul></div>`;
+}
+
+const teamOrder = (box) =>
+  [...box.querySelectorAll('[role="listbox"] [role="option"]')]
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .map((o) => o.querySelector("span span").textContent);
+
+test("assignee team: the repository's team first, above a line, nobody hidden", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({
+    "/repos/at/one/teams?per_page=100": { body: [{ slug: "devs" }, { slug: "everyone" }] },
+    "/orgs/at/teams/devs/members?per_page=100": { body: [{ login: "Carol" }, { login: "erin" }] },
+    "/orgs/at/teams/everyone/members?per_page=100": {
+      body: [{ login: "bob" }],
+      link: '<https://api.github.com/orgs/at/teams/everyone/members?page=2>; rel="next"',
+    },
+  });
+  stub.local = { githubToken: "tok" };
+  const assignees = feature("github-pulls-assignee-team");
+  assignees.pagePath = () => "/at/one/pull/4";
+  await assignees.run();
+  await settle();
+  eq(calls.filter((c) => c.path.startsWith("/repos/at/")).length, 0, "nothing loaded before a picker opens");
+
+  const box = fixture(
+    assigneePicker("Assign up to 10 people to this pull request", [["dave", true], ["alice"], ["bob"], ["carol"], ["erin"]]) +
+      assigneePicker("Request up to 15 reviewers", [["alice"], ["carol"]])
+  );
+  await settle(300);
+  const [picker, reviewers] = box.querySelectorAll('[role="dialog"]');
+  eq(teamOrder(picker), ["dave", "carol", "erin", "alice", "bob"], "assigned first, then the team, then the rest");
+  eq(
+    [...picker.querySelectorAll("[data-tweaks-team-first-other]")].map((o) => o.querySelector("span span").textContent),
+    ["alice"],
+    "a line above the first other person"
+  );
+  eq(picker.querySelectorAll('[role="option"]').length, 5, "nobody hidden");
+  eq(reviewers.querySelectorAll("[data-tweaks-team]").length, 0, "other pickers are left alone");
+  eq(calls.filter((c) => c.path === "/repos/at/one/teams?per_page=100").length, 1, "teams loaded once");
+  stub.local = {};
+  assignees.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("assignee team: without access to the teams the picker stays as it is", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  fakeGitHub({ "/repos/at/two/teams?per_page=100": { status: 403 } });
+  stub.local = { githubToken: "tok" };
+  const assignees = feature("github-pulls-assignee-team");
+  assignees.pagePath = () => "/at/two/issues/1";
+  await assignees.run();
+  const box = fixture(assigneePicker("Assign up to 10 people to this issue", [["bob"], ["alice"]]));
+  await settle(300);
+  eq(box.querySelectorAll("[data-tweaks-team]").length, 0, "nothing marked");
+  eq(teamOrder(box), ["bob", "alice"], "GitHub's order");
+  stub.local = {};
+  assignees.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- runner

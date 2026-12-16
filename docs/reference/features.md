@@ -71,6 +71,16 @@ With rows ticked, `d`, `m` and `r` act on the ticked rows (then `u` cannot
 undo it). The keys do nothing while you type in a field, or with Shift,
 Cmd, Ctrl or Alt held. GitHub's own keys keep working.
 
+## Pull requests
+
+For pull request lists ([github.com/pulls](https://github.com/pulls) and
+the Pull requests tab of a repository) and pull request pages.
+
+| Tweak | What it does |
+|---|---|
+| Line count in pull request lists (*token*) | Shows the added and removed lines after each title, such as **+120 −30**, so small changes stand out. The tooltip has the number of files. In lists that mix issues and pull requests, only the pull requests get a count. |
+| Team first in the assignee picker (*token*) | When you open the assignee picker on a pull request or issue, the members of the teams with access to the repository move to the top, above a line. Everyone else stays below it, so you can still assign anyone. Teams of more than 100 members are skipped, since they say little about who works on the repository. The token also needs read access to Administration and Members, see [create a GitHub token](../how-to/create-a-github-token.md). The arrow keys still move in GitHub's own order. |
+
 ## Markdown diffs in pull requests and commits
 
 GitHub can show a changed Markdown file as the source diff (raw text, line
