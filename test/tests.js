@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-pulls-size", "github-pulls-assignee-team", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-pulls-size", "github-pulls-assignee-quick", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1960,11 +1960,11 @@ test("pull size: a failed request leaves an empty badge, and is not asked again 
   document.getElementById("fixtures").innerHTML = "";
 });
 
-// ---------------------------------------------------------------- your team in the assignee picker
+// ---------------------------------------------------------------- quick picks in the assignee picker
 
 // A picker like GitHub's: a dialog with a search box that shows at most
 // `limit` of `everyone` matching what is typed. Clicking a person toggles
-// them; `clicked` lists who was clicked.
+// whether they are assigned; `clicked` lists who was clicked.
 function assigneePicker(title, everyone, { assigned = [], limit = 3 } = {}) {
   const box = fixture(`<div role="dialog" aria-labelledby="pick-title-${title.length}">
     <h2 id="pick-title-${title.length}">${title}</h2>
@@ -1973,15 +1973,21 @@ function assigneePicker(title, everyone, { assigned = [], limit = 3 } = {}) {
   const input = box.querySelector("input");
   const list = box.querySelector('[role="listbox"]');
   const clicked = [];
+  const chosen = new Set(assigned);
   const render = () => {
     const shown = everyone.filter((login) => login.toLowerCase().includes(input.value.toLowerCase())).slice(0, limit);
     list.replaceChildren(
       ...shown.map((login) => {
         const li = document.createElement("li");
         li.setAttribute("role", "option");
-        li.setAttribute("aria-selected", String(assigned.includes(login)));
+        li.setAttribute("aria-selected", String(chosen.has(login)));
         li.innerHTML = `<span><img src="data:," alt=""></span><span><span class="label">${login}</span></span>`;
-        li.addEventListener("click", () => clicked.push(login));
+        li.addEventListener("click", () => {
+          clicked.push(login);
+          if (chosen.has(login)) chosen.delete(login);
+          else chosen.add(login);
+          render();
+        });
         return li;
       })
     );
@@ -1989,125 +1995,143 @@ function assigneePicker(title, everyone, { assigned = [], limit = 3 } = {}) {
   // GitHub searches a little later, as its answer comes from the server.
   input.addEventListener("input", () => setTimeout(render, 50));
   render();
-  return { box, input, list, clicked };
+  return { box, input, list, clicked, chosen };
 }
 
-const picks = (box) => [...box.querySelectorAll(".tweaks-team-pick")].map((b) => b.textContent);
-const shownOrder = (list) =>
-  [...list.querySelectorAll('[role="option"]')]
-    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-    .map((o) => o.querySelector(".label").textContent);
+// The quick picks as "Label: login login Label: login".
+const quickRow = (box) =>
+  [...(box.querySelector(".tweaks-quick-picks")?.children ?? [])].map((el) => el.textContent).join(" ");
 
 function typeInto(input, value) {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-const TEAM_ROUTES = {
-  "/repos/at/one/teams?per_page=100": {
+const QUICK_ROUTES = {
+  "/user": { body: { login: "me" } },
+  "/repos/aq/r/pulls/4": { body: { user: { login: "Alice", type: "User" } } },
+  "/repos/aq/r/pulls/4/commits?per_page=100": {
+    body: [{ author: { login: "Alice" } }, { author: { login: "carol" } }, { author: { login: "renovate[bot]", type: "Bot" } }],
+  },
+  "/repos/aq/r/pulls?state=closed&sort=updated&direction=desc&per_page=50": {
     body: [
-      { slug: "devs", permission: "push" },
-      { slug: "security", permission: "pull" },
-      { slug: "everyone", permission: "push" },
-      { slug: "gone", permission: "push" },
+      { merged_at: "2026-12-01T00:00:00Z", user: { login: "erin" } },
+      { merged_at: null, user: { login: "never-merged" } },
+      { merged_at: "2026-12-03T00:00:00Z", user: { login: "me" } },
+      { merged_at: "2026-12-02T00:00:00Z", user: { login: "dave" } },
+      { merged_at: "2026-11-01T00:00:00Z", user: { login: "frank" } },
     ],
   },
-  "/orgs/at/teams/devs/members?per_page=100": {
-    body: [{ login: "Carol", avatar_url: "https://avatars.githubusercontent.com/u/3?v=4" }, { login: "erin-jansen" }],
-  },
-  "/orgs/at/teams/security/members?per_page=100": { body: [{ login: "sam" }] },
-  "/orgs/at/teams/gone/members?per_page=100": { status: 404 },
-  "/orgs/at/teams/everyone/members?per_page=100": {
-    body: [{ login: "bob" }],
-    link: '<https://api.github.com/orgs/at/teams/everyone/members?page=2>; rel="next"',
-  },
+  "/repos/aq/r/issues/6": { body: { user: { login: "me" } } },
 };
 
-test("assignee team: a Team row under the search box, filtered as you type", async () => {
+test("assignee quick: author, me and recent people under the search box", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  const calls = fakeGitHub(TEAM_ROUTES);
+  const calls = fakeGitHub(QUICK_ROUTES);
   stub.local = { githubToken: "tok" };
-  const assignees = feature("github-pulls-assignee-team");
-  assignees.pagePath = () => "/at/one/pull/4";
-  await assignees.run();
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/pull/4";
+  await quick.run();
   await settle();
-  eq(calls.filter((c) => c.path.startsWith("/repos/at/")).length, 0, "nothing loaded before a picker opens");
+  eq(calls.filter((c) => c.path.startsWith("/repos/aq/")).length, 0, "nothing loaded before a picker opens");
 
-  const { box, input, list } = assigneePicker("Assign up to 10 people to this pull request", ["alice", "bob", "Carol", "dave", "erin-jansen"]);
-  const reviewers = assigneePicker("Request up to 15 reviewers", ["alice", "Carol"]);
+  const { box, input } = assigneePicker("Assign up to 10 people to this pull request", ["Alice", "bob", "me"]);
+  const reviewers = assigneePicker("Request up to 15 reviewers", ["Alice"]);
   await settle(300);
-  eq(picks(box), ["Carol", "erin-jansen"], "the team, without read-only, very big and unreadable teams");
-  assert(box.querySelector(".tweaks-team-picks").previousElementSibling.matches('[data-component="FilteredActionList.Header"]'), "right under the search box");
-  eq(box.querySelector(".tweaks-team-pick img")?.getAttribute("src"), "https://avatars.githubusercontent.com/u/3?v=4&s=32", "with the avatar");
-  eq(shownOrder(list), ["Carol", "alice", "bob"], "team members first in GitHub's list too");
-  eq(reviewers.box.querySelector(".tweaks-team-picks"), null, "other pickers are left alone");
+  eq(
+    quickRow(box),
+    "Author: Alice Me: me Recent: carol dave erin",
+    "committers first, then merged authors by merge time, without bots, me and the author"
+  );
+  assert(box.querySelector(".tweaks-quick-picks").previousElementSibling.matches('[data-component="FilteredActionList.Header"]'), "right under the search box");
+  eq(box.querySelector(".tweaks-quick-pick img")?.getAttribute("src"), "https://github.com/Alice.png?size=32", "with the avatar");
+  eq(reviewers.box.querySelector(".tweaks-quick-picks"), null, "other pickers are left alone");
 
-  typeInto(input, "Jan sen");
+  typeInto(input, "Da");
   await settle(300);
-  eq(picks(box), ["erin-jansen"], "every typed word is in the login");
+  eq(quickRow(box), "Recent: dave", "follows what is typed");
   typeInto(input, "zed");
   await settle(300);
-  eq(box.querySelector(".tweaks-team-picks").textContent, "Team: nobody matches", "says when nobody matches");
-  eq(calls.filter((c) => c.path === "/repos/at/one/teams?per_page=100").length, 1, "teams loaded once");
+  eq(box.querySelector(".tweaks-quick-picks").children.length, 0, "empty, and so hidden, when nobody matches");
+  eq(calls.filter((c) => c.path === "/repos/aq/r/pulls/4/commits?per_page=100").length, 1, "loaded once");
   stub.local = {};
-  assignees.pagePath = () => location.pathname;
+  quick.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";
 });
 
-test("assignee team: a click on a name searches for that login and clicks GitHub's result", async () => {
+test("assignee quick: author and me swap, others are only added", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  fakeGitHub(TEAM_ROUTES);
+  fakeGitHub(QUICK_ROUTES);
   stub.local = { githubToken: "tok" };
-  const assignees = feature("github-pulls-assignee-team");
-  assignees.pagePath = () => "/at/one/pull/5";
-  await assignees.run();
-  // Carol is not among the first results, as at a big organization.
-  const { box, input, clicked } = assigneePicker(
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/pull/4";
+  await quick.run();
+  // You are assigned, and the author is not among GitHub's first results.
+  const { box, input, clicked, chosen } = assigneePicker(
     "Assign up to 10 people to this pull request",
-    ["alice", "bob", "dave", "Carol", "erin-jansen"],
-    { assigned: ["erin-jansen"] }
+    ["bob", "dave", "me", "zoe", "Alice", "carol"],
+    { assigned: ["me"] }
   );
   await settle(300);
-  const [carol, erin] = box.querySelectorAll(".tweaks-team-pick");
-  carol.click();
-  await settle(400);
-  eq(input.value, "Carol", "the login is in the search box");
-  eq(clicked, ["Carol"], "GitHub's result is clicked");
-  erin.click();
-  await settle(400);
-  eq(clicked, ["Carol"], "someone already assigned is not clicked, so not unassigned");
+  const button = (login) => {
+    const found = [...box.querySelectorAll(".tweaks-quick-pick")].find((b) => b.textContent === login);
+    if (!found) throw new Error(`no button for ${login} in "${quickRow(box)}"`);
+    return found;
+  };
+
+  button("Alice").click();
+  await settle(700);
+  eq(clicked, ["Alice", "me"], "the author is assigned and you are unassigned");
+  eq([...chosen], ["Alice"], "the pull request is the author's now");
+  eq(input.value, "", "the search box is emptied again");
+
+  button("me").click();
+  await settle(700);
+  eq([...chosen].sort(), ["me"], "and back again");
+
+  clicked.length = 0;
+  button("carol").click();
+  await settle(700);
+  eq([...chosen].sort(), ["carol", "me"], "a recent person is added, nobody removed");
+  button("carol").click();
+  await settle(700);
+  eq(clicked, ["carol"], "someone already assigned is not clicked again");
 
   // Two quick clicks: the second waits its turn instead of changing the
   // search the first one waits for.
   clicked.length = 0;
-  typeInto(input, "");
-  await settle(300);
-  const [carol2, erin2] = box.querySelectorAll(".tweaks-team-pick");
-  carol2.click();
-  erin2.click();
-  eq(box.querySelector(".tweaks-team-picks").getAttribute("aria-busy"), "true", "the row is busy");
-  await settle(400);
-  eq([input.value, clicked], ["Carol", ["Carol"]], "only the first pick ran");
-  assert(!box.querySelector(".tweaks-team-picks").hasAttribute("aria-busy"), "and the row is free again");
+  const [dave, erin] = [button("dave"), button("erin")];
+  dave.click();
+  erin.click();
+  eq(box.querySelector(".tweaks-quick-picks").getAttribute("aria-busy"), "true", "the row is busy");
+  await settle(700);
+  eq(clicked, ["dave"], "only the first pick ran");
+  assert(!box.querySelector(".tweaks-quick-picks").hasAttribute("aria-busy"), "and the row is free again");
   stub.local = {};
-  assignees.pagePath = () => location.pathname;
+  quick.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";
 });
 
-test("assignee team: without access to the teams the picker stays as it is", async () => {
+test("assignee quick: on your own issue only Me, and without answers the picker stays as it is", async () => {
   document.getElementById("fixtures").innerHTML = "";
-  fakeGitHub({ "/repos/at/two/teams?per_page=100": { status: 403 } });
+  fakeGitHub(QUICK_ROUTES);
   stub.local = { githubToken: "tok" };
-  const assignees = feature("github-pulls-assignee-team");
-  assignees.pagePath = () => "/at/two/issues/1";
-  await assignees.run();
-  const { box, list } = assigneePicker("Assign up to 10 people to this issue", ["bob", "alice"]);
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/issues/6";
+  await quick.run();
+  let picker = assigneePicker("Assign up to 10 people to this issue", ["me"]);
   await settle(300);
-  eq(box.querySelector(".tweaks-team-picks"), null, "no Team row");
-  eq(box.querySelectorAll("[data-tweaks-team]").length, 0, "nothing marked");
-  eq(shownOrder(list), ["bob", "alice"], "GitHub's order");
+  eq(quickRow(picker.box), "Me: me Recent: dave erin frank", "no author swap on your own item");
+  document.getElementById("fixtures").innerHTML = "";
+
+  fakeGitHub({});
+  quick.pagePath = () => "/aq/other/pull/1";
+  await quick.run();
+  picker = assigneePicker("Assign up to 10 people to this pull request", ["bob"]);
+  await settle(300);
+  eq(picker.box.querySelector(".tweaks-quick-picks")?.children.length ?? 0, 0, "nothing to show");
   stub.local = {};
-  assignees.pagePath = () => location.pathname;
+  quick.pagePath = () => location.pathname;
   document.getElementById("fixtures").innerHTML = "";
 });
 

@@ -37,7 +37,7 @@
         "src/features/github-rich-diff-comment.js",
         "src/features/github-rich-diff-threads.js",
         "src/features/github-pulls-size.js",
-        "src/features/github-pulls-assignee-team.js",
+        "src/features/github-pulls-assignee-quick.js",
         "src/features/github-notifications-search.js",
         "src/features/github-notifications-activity.js",
         "src/features/github-notifications-status.js",

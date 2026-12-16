@@ -12,12 +12,11 @@ There is no tracking and no server of our own.
 Most tweaks work with the page alone. Seven read more from GitHub's API:
 "What's new", "Status instead of reason", "Author column", "Mark
 Dependabot pull requests as done", "Show review comments in the rich
-diff", "Line count in pull request lists" and "Your team in the assignee
+diff", "Line count in pull request lists" and "Quick picks in the assignee
 picker". They need a token, and only work when you save one.
 
 - **What kind:** a fine-grained token that can only read issues and pull
-  requests (and, for "Your team in the assignee picker", a repository's
-  teams and who is in them) ([how to create one](../how-to/create-a-github-token.md)). It
+  requests ([how to create one](../how-to/create-a-github-token.md)). It
   cannot change anything, so neither can the extension through the API.
 - **Where it is kept:** in `chrome.storage.local`, in this browser only. It
   is not synced, and scripts on github.com cannot read it.
@@ -36,8 +35,10 @@ picker". They need a token, and only work when you save one.
   questions as POST requests, also when they only read.
 - In pull request lists: each pull request itself, for its added and
   removed lines.
-- When you open the assignee picker: the teams with access to the
-  repository, and the members of each.
+- When you open the assignee picker: the pull request or issue (for its
+  author), your login, the commits of the pull request, and the last 50
+  closed pull requests of the repository (for who merged recently). Their
+  avatars come from github.com, as GitHub's own avatars do.
 - The author's avatar image, from GitHub's avatar server, as GitHub's own
   avatars are. No token is sent with it.
 

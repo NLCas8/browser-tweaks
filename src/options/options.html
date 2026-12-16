@@ -62,15 +62,12 @@
               Needed for "What's new", "Status instead of reason", "Author
               column", "Mark Dependabot pull requests as done", "Show
               review comments in the rich diff", "Line count in pull request
-              lists" and "Your team in the assignee picker". Create a
+              lists" and "Quick picks in the assignee picker". Create a
               <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a>
               that can only read. Pick as resource owner yourself or the
               organization whose private repositories you want covered (an
               organization may need to approve it). Under Repository
-              permissions, set Issues and Pull requests to "Read-only". For
-              "Your team in the assignee picker", also set Administration
-              (under Repository permissions) and Members (under Organization
-              permissions) to "Read-only". The
+              permissions, set Issues and Pull requests to "Read-only". The
               token is kept in this browser only (not synced) and is only sent
               to api.github.com.
             </p>
@@ -103,7 +100,7 @@
     <script src="../features/github-rich-diff-comment.js"></script>
     <script src="../features/github-rich-diff-threads.js"></script>
     <script src="../features/github-pulls-size.js"></script>
-    <script src="../features/github-pulls-assignee-team.js"></script>
+    <script src="../features/github-pulls-assignee-quick.js"></script>
     <script src="../features/github-notifications-search.js"></script>
     <script src="../features/github-notifications-activity.js"></script>
     <script src="../features/github-notifications-status.js"></script>
