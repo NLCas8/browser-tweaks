@@ -56,6 +56,7 @@ Tweaks.register({
     function teamOf(repo) {
       return GitHub.cached(`team ${repo}`, async () => {
         const org = repo.split("/")[0];
+        // One page only: a repository with more than 100 teams misses the rest.
         const teams = (await GitHub.api(`/repos/${repo}/teams?per_page=100`, token)).data;
         const logins = new Set();
         await Promise.all(
