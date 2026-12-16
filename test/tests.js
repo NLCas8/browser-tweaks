@@ -2023,6 +2023,12 @@ const QUICK_ROUTES = {
     ],
   },
   "/repos/aq/r/issues/6": { body: { user: { login: "me" } } },
+  "/repos/aq/big/pulls/7": { body: { user: { login: "Alice", type: "User" } } },
+  "/repos/aq/big/pulls/7/commits?per_page=100": {
+    body: [{ author: { login: "old-timer" } }],
+    link: '<https://api.github.com/repos/aq/big/pulls/7/commits?per_page=100&page=3>; rel="last"',
+  },
+  "/repos/aq/big/pulls/7/commits?per_page=100&page=3": { body: [{ author: { login: "newest" } }] },
 };
 
 test("assignee quick: author, me and recent people under the search box", async () => {
@@ -2122,6 +2128,15 @@ test("assignee quick: on your own issue only Me, and without answers the picker 
   let picker = assigneePicker("Assign up to 10 people to this issue", ["me"]);
   await settle(300);
   eq(quickRow(picker.box), "Me: me Recent: dave erin frank", "no author swap on your own item");
+  document.getElementById("fixtures").innerHTML = "";
+
+  // A pull request of more than 100 commits: its newest commits are on the last page.
+  quick.pagePath = () => "/aq/big/pull/7";
+  await quick.run();
+  picker = assigneePicker("Assign up to 10 people to this pull request", ["me"]);
+  await settle(300);
+  assert(quickRow(picker.box).startsWith("Author: Alice Me: me Recent: newest"), `the newest committer, got "${quickRow(picker.box)}"`);
+  assert(!quickRow(picker.box).includes("old-timer"), "not the oldest");
   document.getElementById("fixtures").innerHTML = "";
 
   fakeGitHub({});

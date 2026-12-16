@@ -73,6 +73,14 @@ Tweaks.register({
     const isBot = (user) => !user?.login || user.type === "Bot" || /\[bot\]$/i.test(user.login);
     const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
+    // The newest commits of a pull request, oldest first. GitHub lists them
+    // oldest first, 100 to a page, so with more the last page is read.
+    async function lastCommits(repo, num) {
+      const first = await GitHub.api(`/repos/${repo}/pulls/${num}/commits?per_page=100`, token);
+      const last = /<([^>]+)>;\s*rel="last"/.exec(first.link)?.[1];
+      return last ? (await GitHub.api(last, token)).data : first.data;
+    }
+
     // { me, author, recent: [logins] } for a pull request or issue. Each part
     // is "" or [] when it cannot be read.
     function peopleOf({ repo, num, isPull }) {
@@ -81,7 +89,7 @@ Tweaks.register({
         const [me, details, commits, closed] = await Promise.all([
           GitHub.login(token),
           quiet(GitHub.details({ repo, num, isPull, updated: 0 }, token), {}),
-          isPull ? quiet(GitHub.api(`/repos/${repo}/pulls/${num}/commits?per_page=100`, token).then((r) => r.data), []) : [],
+          isPull ? quiet(lastCommits(repo, num), []) : [],
           quiet(GitHub.api(`/repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50`, token).then((r) => r.data), []),
         ]);
         const author = isBot(details.user) ? "" : details.user.login;
@@ -147,7 +155,7 @@ Tweaks.register({
     // waiting too long.
     async function optionFor(picker, login) {
       const until = Date.now() + self.waitMs;
-      while (Date.now() < until) {
+      while (Date.now() < until && picker.isConnected) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         const option = [...picker.querySelectorAll('[role="option"]')].find((o) => same(loginOf(o), login));
         if (option) return option;
