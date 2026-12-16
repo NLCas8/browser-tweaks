@@ -38,6 +38,16 @@
           <ul class="features" data-section="github-diffs"></ul>
         </section>
 
+        <section class="group" aria-labelledby="group-github-pulls">
+          <h3 id="group-github-pulls">Pull requests</h3>
+          <p class="hint">
+            For pull request lists, such as
+            <a href="https://github.com/pulls">github.com/pulls</a> and the
+            Pull requests tab of a repository, and for pull request pages.
+          </p>
+          <ul class="features" data-section="github-pulls"></ul>
+        </section>
+
         <section class="group" aria-labelledby="group-github-notifications">
           <h3 id="group-github-notifications">Notifications</h3>
           <p class="hint">
@@ -50,8 +60,9 @@
             <h4>GitHub token</h4>
             <p class="hint">
               Needed for "What's new", "Status instead of reason", "Author
-              column", "Mark Dependabot pull requests as done" and "Show
-              review comments in the rich diff". Create a
+              column", "Mark Dependabot pull requests as done", "Show
+              review comments in the rich diff", "Line count in pull request
+              lists" and "Quick picks in the assignee picker". Create a
               <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a>
               that can only read. Pick as resource owner yourself or the
               organization whose private repositories you want covered (an
@@ -88,6 +99,8 @@
     <script src="../features/github-rich-diff-diagrams.js"></script>
     <script src="../features/github-rich-diff-comment.js"></script>
     <script src="../features/github-rich-diff-threads.js"></script>
+    <script src="../features/github-pulls-size.js"></script>
+    <script src="../features/github-pulls-assignee-quick.js"></script>
     <script src="../features/github-notifications-search.js"></script>
     <script src="../features/github-notifications-activity.js"></script>
     <script src="../features/github-notifications-status.js"></script>

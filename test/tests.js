@@ -38,7 +38,7 @@ const feature = (id) => Tweaks.features.find((f) => f.id === id);
 test("core: every feature is registered with all its fields", () => {
   eq(
     Tweaks.features.map((f) => f.id),
-    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
+    ["github-rich-diff", "github-collapse-unchanged", "github-rich-diff-contrast", "github-rich-diff-tables", "github-rich-diff-diagrams", "github-rich-diff-comment", "github-rich-diff-threads", "github-pulls-size", "github-pulls-assignee-quick", "github-notifications-search", "github-notifications-activity", "github-notifications-status", "github-notifications-author", "github-notifications-columns", "github-unread-favicon", "github-notifications-priority-sort", "github-notifications-hotkeys", "github-notifications-auto-read", "github-notifications-dependabot-done", "github-notifications-auto-refresh"],
     "feature ids"
   );
   for (const f of Tweaks.features) {
@@ -1894,6 +1894,260 @@ test("auto refresh: loads new notifications into the list without a reload", asy
     document.title = realTitle;
     document.getElementById("fixtures").innerHTML = "";
   }
+});
+
+// ---------------------------------------------------------------- line count in pull request lists
+
+test("pull size: without a token nothing is fetched", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({});
+  stub.local = {};
+  await feature("github-pulls-size").run();
+  const box = fixture(`<ul><li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/1">One</a></h3></li></ul>`);
+  await settle();
+  eq(box.querySelector(".tweaks-pr-size"), null, "no badge");
+  eq(calls.filter((c) => c.path.startsWith("/repos/ps/")).length, 0, "nothing fetched");
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("pull size: added and removed lines after each title, in every kind of list", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({
+    "/repos/ps/r/pulls/1": { body: { additions: 1200, deletions: 30, changed_files: 4 } },
+    "/repos/ps/r/pulls/2": { body: { additions: 5, deletions: 0, changed_files: 1 } },
+    "/repos/ps/r/pulls/4": { body: { additions: 7, deletions: 2, changed_files: 2 } },
+  });
+  stub.local = { githubToken: "tok" };
+  const box = fixture(`<ul>
+    <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/1">One</a></h3></li>
+    <li><h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/issues/3">An issue</a></h3></li>
+  </ul>
+  <div class="js-issue-row"><a id="issue_2_link" class="Link--primary js-navigation-open" href="/ps/r/pull/2">Two</a></div>
+  <ul><li><h3><a class="mr-2" href="https://github.com/ps/r/pull/4">Four, in the inbox</a></h3></li></ul>`);
+  await feature("github-pulls-size").run();
+  await settle(300);
+  const badges = [...box.querySelectorAll(".tweaks-pr-size")];
+  eq(badges.map((b) => b.textContent), ["+1,200−30", "+5−0", "+7−2"], "a count for each pull request, none for the issue");
+  eq(badges[0].title, "1200 lines added and 30 removed in 4 files", "tooltip");
+  eq(badges[1].title, "5 lines added and 0 removed in 1 file", "one file");
+  assert(badges[0].previousElementSibling.textContent === "One", "right after the title");
+
+  // A change of the page does not add a second badge or ask again.
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq(box.querySelectorAll(".tweaks-pr-size").length, 3, "still one badge per pull request");
+  eq(calls.filter((c) => c.path === "/repos/ps/r/pulls/1").length, 1, "fetched once");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("pull size: a failed request leaves an empty badge, and is not asked again and again", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub({ "/repos/ps/r/pulls/9": { status: 403 } });
+  stub.local = { githubToken: "tok" };
+  const box = fixture(`<h3><a data-testid="listitem-title-link" href="https://github.com/ps/r/pull/9">Nine</a></h3>`);
+  await feature("github-pulls-size").run();
+  await settle(300);
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq([...box.querySelectorAll(".tweaks-pr-size")].map((b) => b.textContent), [""], "one empty badge");
+  // Every running copy of the tweak (one per test) asks once.
+  const asked = calls.filter((c) => c.path === "/repos/ps/r/pulls/9").length;
+  box.append(document.createElement("p"));
+  await settle(300);
+  eq(calls.filter((c) => c.path === "/repos/ps/r/pulls/9").length, asked, "not asked again");
+  stub.local = {};
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+// ---------------------------------------------------------------- quick picks in the assignee picker
+
+// A picker like GitHub's: a dialog with a search box that shows at most
+// `limit` of `everyone` matching what is typed. Clicking a person toggles
+// whether they are assigned; `clicked` lists who was clicked.
+function assigneePicker(title, everyone, { assigned = [], limit = 3 } = {}) {
+  const box = fixture(`<div role="dialog" aria-labelledby="pick-title-${title.length}">
+    <h2 id="pick-title-${title.length}">${title}</h2>
+    <div data-component="FilteredActionList.Header"><input type="text" aria-label="Filter"></div>
+    <ul role="listbox"></ul></div>`);
+  const input = box.querySelector("input");
+  const list = box.querySelector('[role="listbox"]');
+  const clicked = [];
+  const chosen = new Set(assigned);
+  const render = () => {
+    const shown = everyone.filter((login) => login.toLowerCase().includes(input.value.toLowerCase())).slice(0, limit);
+    list.replaceChildren(
+      ...shown.map((login) => {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(chosen.has(login)));
+        li.innerHTML = `<span><img src="data:," alt=""></span><span><span class="label">${login}</span></span>`;
+        li.addEventListener("click", () => {
+          clicked.push(login);
+          if (chosen.has(login)) chosen.delete(login);
+          else chosen.add(login);
+          render();
+        });
+        return li;
+      })
+    );
+  };
+  // GitHub searches a little later, as its answer comes from the server.
+  input.addEventListener("input", () => setTimeout(render, 50));
+  render();
+  return { box, input, list, clicked, chosen };
+}
+
+// The quick picks as "Label: login login Label: login".
+const quickRow = (box) =>
+  [...(box.querySelector(".tweaks-quick-picks")?.children ?? [])].map((el) => el.textContent).join(" ");
+
+function typeInto(input, value) {
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const QUICK_ROUTES = {
+  "/user": { body: { login: "me" } },
+  "/repos/aq/r/pulls/4": { body: { user: { login: "Alice", type: "User" } } },
+  "/repos/aq/r/pulls/4/commits?per_page=100": {
+    body: [{ author: { login: "Alice" } }, { author: { login: "carol" } }, { author: { login: "renovate[bot]", type: "Bot" } }],
+  },
+  "/repos/aq/r/pulls?state=closed&sort=updated&direction=desc&per_page=50": {
+    body: [
+      { merged_at: "2026-12-01T00:00:00Z", user: { login: "erin" } },
+      { merged_at: null, user: { login: "never-merged" } },
+      { merged_at: "2026-12-03T00:00:00Z", user: { login: "me" } },
+      { merged_at: "2026-12-02T00:00:00Z", user: { login: "dave" } },
+      { merged_at: "2026-11-01T00:00:00Z", user: { login: "frank" } },
+    ],
+  },
+  "/repos/aq/r/issues/6": { body: { user: { login: "me" } } },
+  "/repos/aq/big/pulls/7": { body: { user: { login: "Alice", type: "User" } } },
+  "/repos/aq/big/pulls/7/commits?per_page=100": {
+    body: [{ author: { login: "old-timer" } }],
+    link: '<https://api.github.com/repos/aq/big/pulls/7/commits?per_page=100&page=3>; rel="last"',
+  },
+  "/repos/aq/big/pulls/7/commits?per_page=100&page=3": { body: [{ author: { login: "newest" } }] },
+};
+
+test("assignee quick: author, me and recent people under the search box", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  const calls = fakeGitHub(QUICK_ROUTES);
+  stub.local = { githubToken: "tok" };
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/pull/4";
+  await quick.run();
+  await settle();
+  eq(calls.filter((c) => c.path.startsWith("/repos/aq/")).length, 0, "nothing loaded before a picker opens");
+
+  const { box, input } = assigneePicker("Assign up to 10 people to this pull request", ["Alice", "bob", "me"]);
+  const reviewers = assigneePicker("Request up to 15 reviewers", ["Alice"]);
+  await settle(300);
+  eq(
+    quickRow(box),
+    "Author: Alice Me: me Recent: carol dave erin",
+    "committers first, then merged authors by merge time, without bots, me and the author"
+  );
+  assert(box.querySelector(".tweaks-quick-picks").previousElementSibling.matches('[data-component="FilteredActionList.Header"]'), "right under the search box");
+  eq(box.querySelector(".tweaks-quick-pick img")?.getAttribute("src"), "https://github.com/Alice.png?size=32", "with the avatar");
+  eq(reviewers.box.querySelector(".tweaks-quick-picks"), null, "other pickers are left alone");
+
+  typeInto(input, "Da");
+  await settle(300);
+  eq(quickRow(box), "Recent: dave", "follows what is typed");
+  typeInto(input, "zed");
+  await settle(300);
+  eq(box.querySelector(".tweaks-quick-picks").children.length, 0, "empty, and so hidden, when nobody matches");
+  eq(calls.filter((c) => c.path === "/repos/aq/r/pulls/4/commits?per_page=100").length, 1, "loaded once");
+  stub.local = {};
+  quick.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("assignee quick: author and me swap, others are only added", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  fakeGitHub(QUICK_ROUTES);
+  stub.local = { githubToken: "tok" };
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/pull/4";
+  await quick.run();
+  // You are assigned, and the author is not among GitHub's first results.
+  const { box, input, clicked, chosen } = assigneePicker(
+    "Assign up to 10 people to this pull request",
+    ["bob", "dave", "me", "zoe", "Alice", "carol"],
+    { assigned: ["me"] }
+  );
+  await settle(300);
+  const button = (login) => {
+    const found = [...box.querySelectorAll(".tweaks-quick-pick")].find((b) => b.textContent === login);
+    if (!found) throw new Error(`no button for ${login} in "${quickRow(box)}"`);
+    return found;
+  };
+
+  button("Alice").click();
+  await settle(700);
+  eq(clicked, ["Alice", "me"], "the author is assigned and you are unassigned");
+  eq([...chosen], ["Alice"], "the pull request is the author's now");
+  eq(input.value, "", "the search box is emptied again");
+
+  button("me").click();
+  await settle(700);
+  eq([...chosen].sort(), ["me"], "and back again");
+
+  clicked.length = 0;
+  button("carol").click();
+  await settle(700);
+  eq([...chosen].sort(), ["carol", "me"], "a recent person is added, nobody removed");
+  button("carol").click();
+  await settle(700);
+  eq(clicked, ["carol"], "someone already assigned is not clicked again");
+
+  // Two quick clicks: the second waits its turn instead of changing the
+  // search the first one waits for.
+  clicked.length = 0;
+  const [dave, erin] = [button("dave"), button("erin")];
+  dave.click();
+  erin.click();
+  eq(box.querySelector(".tweaks-quick-picks").getAttribute("aria-busy"), "true", "the row is busy");
+  await settle(700);
+  eq(clicked, ["dave"], "only the first pick ran");
+  assert(!box.querySelector(".tweaks-quick-picks").hasAttribute("aria-busy"), "and the row is free again");
+  stub.local = {};
+  quick.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
+});
+
+test("assignee quick: on your own issue only Me, and without answers the picker stays as it is", async () => {
+  document.getElementById("fixtures").innerHTML = "";
+  fakeGitHub(QUICK_ROUTES);
+  stub.local = { githubToken: "tok" };
+  const quick = feature("github-pulls-assignee-quick");
+  quick.pagePath = () => "/aq/r/issues/6";
+  await quick.run();
+  let picker = assigneePicker("Assign up to 10 people to this issue", ["me"]);
+  await settle(300);
+  eq(quickRow(picker.box), "Me: me Recent: dave erin frank", "no author swap on your own item");
+  document.getElementById("fixtures").innerHTML = "";
+
+  // A pull request of more than 100 commits: its newest commits are on the last page.
+  quick.pagePath = () => "/aq/big/pull/7";
+  await quick.run();
+  picker = assigneePicker("Assign up to 10 people to this pull request", ["me"]);
+  await settle(300);
+  assert(quickRow(picker.box).startsWith("Author: Alice Me: me Recent: newest"), `the newest committer, got "${quickRow(picker.box)}"`);
+  assert(!quickRow(picker.box).includes("old-timer"), "not the oldest");
+  document.getElementById("fixtures").innerHTML = "";
+
+  fakeGitHub({});
+  quick.pagePath = () => "/aq/other/pull/1";
+  await quick.run();
+  picker = assigneePicker("Assign up to 10 people to this pull request", ["bob"]);
+  await settle(300);
+  eq(picker.box.querySelector(".tweaks-quick-picks")?.children.length ?? 0, 0, "nothing to show");
+  stub.local = {};
+  quick.pagePath = () => location.pathname;
+  document.getElementById("fixtures").innerHTML = "";
 });
 
 // ---------------------------------------------------------------- runner

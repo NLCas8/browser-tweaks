@@ -9,10 +9,11 @@ There is no tracking and no server of our own.
 
 ## The token
 
-Most tweaks work with the page alone. Five read more from GitHub's API:
+Most tweaks work with the page alone. Seven read more from GitHub's API:
 "What's new", "Status instead of reason", "Author column", "Mark
-Dependabot pull requests as done" and "Show review comments in the rich
-diff". They need a token, and only work when you save one.
+Dependabot pull requests as done", "Show review comments in the rich
+diff", "Line count in pull request lists" and "Quick picks in the assignee
+picker". They need a token, and only work when you save one.
 
 - **What kind:** a fine-grained token that can only read issues and pull
   requests ([how to create one](../how-to/create-a-github-token.md)). It
@@ -32,6 +33,12 @@ diff". They need a token, and only work when you save one.
   lines, and whether each thread is resolved). These come from GitHub's
   GraphQL API (`https://api.github.com/graphql`), which takes its
   questions as POST requests, also when they only read.
+- In pull request lists: each pull request itself, for its added and
+  removed lines.
+- When you open the assignee picker: the pull request or issue (for its
+  author), your login, the commits of the pull request, and the last 50
+  closed pull requests of the repository (for who merged recently). Their
+  avatars come from github.com, as GitHub's own avatars do.
 - The author's avatar image, from GitHub's avatar server, as GitHub's own
   avatars are. No token is sent with it.
 

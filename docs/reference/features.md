@@ -71,6 +71,16 @@ With rows ticked, `d`, `m` and `r` act on the ticked rows (then `u` cannot
 undo it). The keys do nothing while you type in a field, or with Shift,
 Cmd, Ctrl or Alt held. GitHub's own keys keep working.
 
+## Pull requests
+
+For pull request lists ([github.com/pulls](https://github.com/pulls) and
+the Pull requests tab of a repository) and pull request pages.
+
+| Tweak | What it does |
+|---|---|
+| Line count in pull request lists (*token*) | Shows the added and removed lines after each title, such as **+120 −30**, so small changes stand out. The tooltip has the number of files. In lists that mix issues and pull requests, only the pull requests get a count. |
+| Quick picks in the assignee picker (*token*) | GitHub's assignee picker searches everyone in the organization and shows only the first 10 matches, so the person you want is often not in it. This adds a row under the search box with **Author**, **Me** and **Recent**: the three people who most recently committed to this pull request, then the authors of the most recently merged pull requests (bots left out). The row follows what you type. Click a name to assign that person: it is put in GitHub's search and GitHub's own result is clicked. Author and Me swap: clicking the author also unassigns you, and clicking yourself also unassigns the author, for handing a pull request back and forth. Someone already assigned is left as is. As with GitHub's own clicks, the change is saved when you close the picker by clicking outside it. Escape cancels it. |
+
 ## Markdown diffs in pull requests and commits
 
 GitHub can show a changed Markdown file as the source diff (raw text, line

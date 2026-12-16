@@ -27,6 +27,14 @@ notifications inbox into a list you can work through quickly.
   tab icon gets a dot while you have unread ones.
 - Dependency updates are marked as read for you.
 
+**Pull requests**
+
+- **Line count** after each title in pull request lists, such as
+  **+120 −30**, so small changes stand out (needs the token).
+- **Quick picks** in the assignee picker: the author, you, and the three
+  people who most recently committed, one click to assign. Author and you
+  swap, for handing a pull request back and forth (needs the token).
+
 **Markdown in pull requests**
 
 - Opens the rendered (rich) diff by default, with unchanged parts folded
@@ -50,7 +58,7 @@ Brave. The extension is not in the Chrome Web Store.
 To update, replace the files, click the reload icon on the extension card,
 and reload GitHub.
 
-## Turn on What's new, Status, Author and review comments
+## Turn on What's new, Status, Author, review comments, line counts and quick picks
 
 These need a read-only GitHub token:
 

@@ -1,9 +1,9 @@
 # Create a GitHub token
 
 "What's new", "Status instead of reason", "Author column", "Mark
-Dependabot pull requests as done" and "Show review comments in the rich
-diff" read pull requests and issues from GitHub's API. They need a token
-that can only read.
+Dependabot pull requests as done", "Show review comments in the rich
+diff", "Line count in pull request lists" and "Quick picks in the assignee
+picker" read from GitHub's API. They need a token that can only read.
 
 1. Open [new fine-grained token](https://github.com/settings/personal-access-tokens/new)
    on GitHub.
